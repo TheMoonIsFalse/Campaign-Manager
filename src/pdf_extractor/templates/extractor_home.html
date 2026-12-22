@@ -1,0 +1,33 @@
+{% extends extractor_base %}
+{% block title %}Import PDFs{% endblock %}
+{% block content %}
+<h1>Import PDFs</h1>
+{% if not ocr %}<p class="flash warn">OCR is not installed, so scanned pages cannot be read. Normal PDFs work fine. See the README to add it.</p>{% endif %}
+<form method="post" action="{{ url_for('extractor.add') }}" enctype="multipart/form-data" class="card">
+  <label class="drop" id="drop"><strong>Choose PDFs, or drop them here</strong>
+    <input type="file" name="pdfs" accept=".pdf,application/pdf" multiple required>
+    <span id="chosen" class="muted">You can pick several at once.</span></label>
+  <label>Rights status
+    <select name="source_status">{% for s in license_statuses %}<option>{{ s }}</option>{% endfor %}</select></label>
+  <details><summary>More details and options</summary><div class="grid">
+    <label>Title (single PDF only)<input name="title"></label>
+    <label>Author<input name="author"></label>
+    <label>Publisher<input name="publisher"></label>
+    <label>Tags, separated by commas<input name="tags"></label>
+    <label class="wide">License notes<input name="license_notes"></label>
+    <label>Chunk size (characters)<input name="chunk_size" type="number" min="200" max="20000" value="{{ size }}"></label>
+    <label>Chunk overlap (characters)<input name="overlap" type="number" min="0" value="{{ overlap }}"></label>
+    <label>OCR language<input name="language" value="eng"></label>
+    <label class="check"><input type="checkbox" name="ocr" checked> Use OCR on pages without text</label>
+  </div></details>
+  <button class="primary">Start extracting</button>
+</form>
+<section id="queue" data-status="{{ url_for('extractor.status') }}" data-base="{{ url_for('extractor.home') }}" hidden>
+  <h2>Queue</h2><table><thead><tr><th>File</th><th>Status</th><th>Details</th><th></th></tr></thead><tbody></tbody></table>
+  <form method="post" action="{{ url_for('extractor.clear') }}"><button>Clear finished</button></form>
+</section>
+<h2>Extracted packages</h2>
+{% if packages %}<ul class="list">{% for p in packages %}<li><a href="{{ url_for('extractor.preview', name=p) }}">{{ p }}</a></li>{% endfor %}</ul>
+{% else %}<p class="muted">Nothing extracted yet.</p>{% endif %}
+<form method="post" action="{{ url_for('extractor.open_folder') }}"><button>Open output folder</button> <span class="muted">{{ out }}</span></form>
+{% endblock %}

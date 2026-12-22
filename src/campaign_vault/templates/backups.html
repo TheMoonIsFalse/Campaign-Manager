@@ -1,0 +1,6 @@
+{% extends "base.html" %}{% block title %}Backups{% endblock %}{% block content %}<h1>Backups</h1>
+<p class="flash warn">Backups are not encrypted and contain your DM secrets and imported book text. Keep them somewhere private.</p>
+<p>A backup holds every campaign, file, export and reference book.</p><form method="post"><button class="primary">Back up now</button></form>
+<h2>Saved backups</h2>{% if files %}<table>{% for name, size in files %}<tr><td><a href="{{ url_for('download_backup', name=name) }}">{{ name }}</a></td><td>{{ size|filesizeformat }}</td><td><form method="post" action="{{ url_for('restore') }}" data-confirm="Go back to this backup? Your current data is kept in a separate folder."><input type="hidden" name="name" value="{{ name }}"><button>Restore</button></form></td></tr>{% endfor %}</table>{% else %}<p class="muted">None yet.</p>{% endif %}
+<p class="muted">Folder: {{ folder }}</p>
+<h2>Restore from a file</h2><p>The file is checked first. Your current data is kept in a separate folder, not erased.</p><form method="post" action="{{ url_for('restore') }}" enctype="multipart/form-data" data-confirm="Replace what you see now with this backup? Your current data is kept in a separate folder."><label>Backup zip<input type="file" name="file" accept=".zip" required></label><button>Restore</button></form>{% endblock %}

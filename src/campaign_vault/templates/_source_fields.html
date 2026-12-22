@@ -1,0 +1,3 @@
+<div class="grid"><label>Title<input name="source_title" value="{{ m.source_title or '' }}" required></label><label>Author<input name="source_author" value="{{ m.source_author or '' }}"></label>
+<label>Publisher<input name="source_publisher" value="{{ m.source_publisher or '' }}"></label><label>Rights status<select name="source_status">{% for s in license_statuses %}<option {{ 'selected' if s == m.source_status }}>{{ s }}</option>{% endfor %}</select></label>
+<label>License notes<input name="license_notes" value="{{ m.license_notes or '' }}"></label><label>Tags<input name="tags" value="{{ m.tags if m.tags is string else m.tags|join(', ') }}"></label></div>

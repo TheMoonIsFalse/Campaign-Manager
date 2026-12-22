@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "campaign-tools"
+version = "0.1.0"
+description = "Local-first campaign manager and PDF reference extractor for tabletop DMs"
+requires-python = ">=3.10"
+dependencies = [
+  "flask>=3.1,<4",
+  "waitress>=3,<4",
+  "pdfplumber>=0.11,<0.12",
+  "pypdfium2>=4.18",
+  "reportlab>=4,<6",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[project.scripts]
+campaign-vault = "campaign_vault.cli:main"
+pdf-extractor = "pdf_extractor.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+pdf_extractor = ["templates/*", "static/*"]
+campaign_vault = ["templates/*", "static/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,17 @@
+{% extends "base.html" %}{% block content %}
+<h1>{{ camp.name }}</h1><p><span class="badge">{{ camp.status }}</span> <span class="muted">{{ [camp.rules_system, camp.tone]|select|join(', ') }}</span></p>
+<div class="actions"><a class="button" href="{{ url_for('campaign_form', cid=camp.id) }}">Edit campaign</a><a class="button" href="{{ url_for('download_campaign', cid=camp.id) }}">Export this campaign</a>
+<form method="post" action="{{ url_for('archive', cid=camp.id) }}"><input type="hidden" name="archived" value="{{ 0 if camp.archived else 1 }}"><button>{{ 'Bring back from archive' if camp.archived else 'Archive' }}</button></form></div>
+{% if camp.summary %}<h2>Summary</h2><div class="prose">{{ camp.summary }}</div>{% endif %}
+{% if camp.party %}<h2>Active party</h2><div class="prose">{{ camp.party }}</div>{% endif %}
+<div class="cards">
+<div class="card"><strong>Recent sessions</strong><ul class="list">{% for s in sessions %}<li><a href="{{ url_for('record', cid=camp.id, kind='session', rid=s.id) }}">{{ s.name }}</a> <span class="muted">{{ s.date or '' }}</span></li>{% else %}<li class="muted">None yet</li>{% endfor %}</ul><a href="{{ url_for('record_form', cid=camp.id, kind='session') }}">New session</a></div>
+<div class="card"><strong>Open plot hooks</strong><ul class="list">{% for t in threads %}<li><a href="{{ url_for('record', cid=camp.id, kind='thread', rid=t.id) }}">{{ t.name }}</a></li>{% else %}<li class="muted">None yet</li>{% endfor %}</ul><a href="{{ url_for('record_form', cid=camp.id, kind='thread') }}">New plot hook</a></div>
+<div class="card"><strong>Current threats</strong><ul class="list">{% for t in threats %}<li><a href="{{ url_for('record', cid=camp.id, kind='threat', rid=t.id) }}">{{ t.name }}</a></li>{% else %}<li class="muted">None yet</li>{% endfor %}</ul><a href="{{ url_for('record_form', cid=camp.id, kind='threat') }}">New threat</a></div>
+<div class="card"><strong>Everything</strong><ul class="list">{% for k in kinds.values() %}<li><a href="{{ url_for('records', cid=camp.id, kind=k.key) }}">{{ k.plural }}</a> <span class="muted">{{ counts[k.key] }}</span></li>{% endfor %}</ul></div></div>
+<h2 id="files">Files and maps</h2>
+{% if attachments %}<table>{% for a in attachments %}<tr><td><a href="{{ url_for('attachment', cid=camp.id, aid=a.id) }}">{{ a.filename }}</a></td><td>{{ a.note }}</td><td><form method="post" action="{{ url_for('delete_attachment', cid=camp.id, aid=a.id) }}" data-confirm="Delete {{ a.filename }}?"><button class="danger">Delete</button></form></td></tr>{% endfor %}</table>{% endif %}
+<form method="post" action="{{ url_for('add_attachment', cid=camp.id) }}" enctype="multipart/form-data" class="grid"><label>Add files<input type="file" name="files" multiple required></label><label>Note<input name="note"></label><button>Add</button></form>
+{% if camp.archived %}<h2>Delete this campaign</h2><p>This removes the campaign and all its records and files. Reference books assigned to it move to the shared library.</p>
+<form method="post" action="{{ url_for('delete_campaign', cid=camp.id) }}"><label>Type the campaign name to confirm<input name="typed_name" required autocomplete="off"></label><button class="danger">Delete for good</button></form>{% endif %}
+{% endblock %}

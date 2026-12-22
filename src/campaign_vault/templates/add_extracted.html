@@ -1,0 +1,6 @@
+{% extends "base.html" %}{% block title %}Add to library{% endblock %}{% block content %}<p><a href="{{ url_for('extractor.preview', name=name) }}">&larr; Preview</a></p><h1>Add to library</h1>
+<p>{{ pkg.meta.page_count or '?' }} pages, {{ pkg.chunks|length }} chunks {% if pkg.needs_review %}<span class="badge warn">Needs review</span>{% endif %}</p>
+{% if existing[0] %}<p class="flash warn">The shared library already has {{ 'this exact book' if existing[1] else 'another version of this book' }}: {{ existing[0].source_title }}.</p>{% endif %}
+{% if pkg.warnings %}<details><summary>{{ pkg.warnings|length }} warning(s)</summary><ul>{% for w in pkg.warnings %}<li>{{ w }}</li>{% endfor %}</ul></details>{% endif %}
+<form method="post">{% set m = pkg.meta %}{% include "_source_fields.html" %}<div class="grid"><label>Add to<select name="campaign"><option value="">Shared library (all campaigns)</option>{% for c in campaigns %}<option value="{{ c.id }}">Only {{ c.name }}</option>{% endfor %}</select></label>
+<label>If the book is already there<select name="policy">{% for k, l in policies.items() %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></label></div><button class="primary">Add to library</button></form>{% endblock %}

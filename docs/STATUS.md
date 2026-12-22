@@ -1,0 +1,25 @@
+# Project status
+
+Built new in December 2026. The original source code was not available, so nothing here is copied from it or
+confirmed to match it.
+
+| Goal | State | Evidence |
+|---|---|---|
+| One-command start, app menu icon | Done | `campaign-tools`, `install-launcher.sh`, `test_second_launch_reuses_running_copy` |
+| Five or more separate campaigns | Done | `test_five_campaigns_are_isolated` |
+| Import a package with no author | Done | `test_missing_optional_fields_import` |
+| Bad package changes nothing; duplicate rules | Done | `test_invalid_package_changes_nothing`, `test_duplicate_policies` |
+| Batch survives bad files and crashes | Done | `test_batch_survives_bad_file_and_crash_and_keeps_working`, `test_killed_worker_and_cancel` |
+| Two columns, stat blocks, page tracing | Done on generated PDFs; **not tried on real rulebooks** | `test_columns_and_stat_block` |
+| Works fully without AI | Done; no AI code exists | `test_no_ai_or_outside_network_code` |
+| DM packet, player-safe recap | Done | `test_player_documents_never_leak`, `test_dm_documents` |
+| Backup and restore | Done; tested to a new folder, **not a second computer** | `test_backup_restores_everything_elsewhere` |
+| Optional AI | Not started | |
+| Larger tool launcher | Not started (later milestone) | |
+
+## When the old files turn up
+
+1. Copy the old folders before opening them with anything. This app refuses to open a database it did not create.
+2. Try the old reference packages in Reference library, Add books.
+3. Compare the old database's tables with `src/campaign_vault/db.py`, then write a one-time importer.
+4. Compare features and carry over what is missing.

@@ -1,0 +1,94 @@
+# Campaign Tools
+
+**Campaign Vault** keeps your campaigns, session notes, NPCs, plot hooks and printouts.
+**PDF Extractor** turns rulebook PDFs into searchable text the Vault can use.
+
+Both run only on your own Linux computer. No AI, account or internet connection is needed after the first setup.
+
+> **Privacy:** the database and backups are not encrypted and contain your DM secrets and book text.
+> Never commit them, or any copyrighted PDF, to a public repository.
+
+## Install and start
+
+You need Python 3.10 or newer. On Ubuntu or Debian:
+
+```bash
+sudo apt install git python3 python3-venv tesseract-ocr
+```
+
+`tesseract-ocr` is optional. It reads scanned pages.
+
+```bash
+git clone https://github.com/TheMoonIsFalse/Campaign-Manager.git
+```
+
+```bash
+cd Campaign-Manager && ./campaign-tools
+```
+
+The first start takes a minute. Your browser then opens at `http://127.0.0.1:8765/`. To add an icon to your applications menu:
+
+```bash
+./install-launcher.sh
+```
+
+Close the terminal window, or press Ctrl+C in it, to stop. Starting twice just shows the copy already running.
+
+To run the extractor on its own: `./campaign-tools extractor`. From the command line:
+`./campaign-tools extractor extract book.pdf -o output-folder`.
+
+## Everyday use
+
+| To do this | Go to |
+|---|---|
+| Add a rulebook PDF | Import PDFs, then Review, then Review and add to library |
+| Add packages you already have | Reference library, Add books |
+| Print a session packet or player recap | Open the session, or Print and export |
+| Use book text in a campaign | Open a search result, then Copy into a campaign |
+| Move one campaign to another computer | Export this campaign, then Bring in a campaign |
+| Back up everything | Backups |
+
+**What players can see:** player documents contain only a record's name and its "For players" box, and only if
+"Players may see this" is ticked. Everything is hidden until you tick it.
+
+**Importing a book twice:** by default the second copy is skipped. You can choose to replace the old one or keep both.
+
+## Where things are kept
+
+Everything is in `~/CampaignTools` (change it with `--home` or `CAMPAIGN_TOOLS_HOME`):
+
+| Folder | Contents |
+|---|---|
+| `vault/` | database, attachments, exported documents, reference packages |
+| `extractor/` | uploaded PDFs, extracted packages, one log per PDF. **Not in backups**; books added to the library are |
+| `backups/` | backup zips |
+| `logs/app.log` | problems |
+| `vault-before-restore-...` | your data from before a restore. Delete it once you are happy |
+
+## Restore on another computer
+
+Install as above, open Backups, and choose the zip under "Restore from a file". Or, without the browser:
+
+```bash
+./campaign-tools restore campaign-backup.zip ~/CampaignTools-restored
+```
+
+```bash
+./campaign-tools --home ~/CampaignTools-restored
+```
+
+## Known limits
+
+- Two-column pages are read in order. Three columns, sidebars and complex tables may come out jumbled; check the preview.
+- Uploads are limited to 2 GB. For larger backups use the `restore` command.
+- One user on one computer. It is not built to be put on a network.
+- There is no AI feature yet.
+
+## Development
+
+```bash
+python3 -m venv .venv && .venv/bin/pip install -e '.[dev]' && .venv/bin/pytest
+```
+
+Database changes: append to `MIGRATIONS` in `src/campaign_vault/db.py` and never edit an existing entry. The app copies
+the database before upgrading it. See also [the package format](docs/PACKAGE_FORMAT.md) and [project status](docs/STATUS.md).

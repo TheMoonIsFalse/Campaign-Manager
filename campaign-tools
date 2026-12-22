@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Starts Campaign Vault. The first run sets everything up; later runs just open it.
+#   ./campaign-tools              Campaign Vault (includes the PDF Extractor)
+#   ./campaign-tools extractor    PDF Extractor on its own
+set -euo pipefail
+here="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
+venv="$here/.venv"
+fail() { echo "$1" >&2; [ -t 0 ] && read -rp "Press Enter to close." _; exit 1; }
+
+command -v python3 >/dev/null || fail "Python 3.10 or newer is needed. On Ubuntu/Debian: sudo apt install python3 python3-venv"
+python3 -c 'import sys; sys.exit(sys.version_info < (3, 10))' || fail "Python 3.10 or newer is needed."
+stamp="$(sha256sum "$here/pyproject.toml" | cut -d' ' -f1)"
+if [ "$(cat "$venv/.ready" 2>/dev/null || true)" != "$stamp" ]; then
+  echo "Setting up. This happens once and needs the internet..."
+  python3 -m venv "$venv" || fail "Python's venv part is missing. On Ubuntu/Debian: sudo apt install python3-venv"
+  "$venv/bin/python" -m pip install --quiet --disable-pip-version-check -e "$here" || fail "Setup failed. Check your internet connection and try again."
+  echo "$stamp" > "$venv/.ready"
+fi
+if [ "${1:-}" = "extractor" ]; then shift; exec "$venv/bin/python" -m pdf_extractor "$@"; fi
+exec "$venv/bin/python" -m campaign_vault "$@"

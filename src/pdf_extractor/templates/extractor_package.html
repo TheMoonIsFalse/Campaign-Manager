@@ -1,0 +1,23 @@
+{% extends extractor_base %}
+{% block title %}{{ pkg.meta.source_title or name }}{% endblock %}
+{% block content %}
+<p><a href="{{ url_for('extractor.home') }}">&larr; Import PDFs</a></p>
+<h1>{{ pkg.meta.source_title or name }}</h1>
+{% for e in pkg.errors %}<p class="flash error">{{ e }}</p>{% endfor %}
+{% if pkg.ok %}<p><span class="badge {{ 'warn' if pkg.needs_review else 'ok' }}">{{ 'Needs review' if pkg.needs_review else 'Complete' }}</span>
+ {{ pkg.meta.page_count or '?' }} pages, {{ pkg.chunks|length }} chunks, rights: {{ pkg.meta.source_status }}</p>{% endif %}
+<div class="actions">
+{% if library_endpoint and pkg.ok %}<a class="button primary" href="{{ url_for(library_endpoint, name=name) }}">Review and add to library</a>{% endif %}
+<a class="button" href="{{ url_for('extractor.download', name=name) }}">Download as zip</a>
+<form method="post" action="{{ url_for('extractor.delete', name=name) }}" data-confirm="Delete this extracted package? Copies already added to the library are kept."><button class="danger">Delete</button></form></div>
+{% if report %}<details {{ 'open' if pkg.needs_review }}><summary>Extraction report</summary><pre class="text">{{ report }}</pre></details>{% endif %}
+{% if pkg.pages %}<details><summary>Rebuild chunks</summary><form method="post" action="{{ url_for('extractor.do_rechunk', name=name) }}" class="grid">
+<label>Chunk size<input name="chunk_size" type="number" min="200" max="20000" value="{{ size }}"></label>
+<label>Overlap<input name="overlap" type="number" min="0" value="{{ overlap }}"></label><button>Rebuild</button></form></details>{% endif %}
+<h2>Chunks</h2>
+<p>{% if only %}<a href="?">Show all</a>{% else %}<a href="?show=problems">Show only OCR and questionable chunks</a>{% endif %}</p>
+{% for c in chunks %}<article class="card"><p class="muted">{{ c.chunk_id }}{% if c.page_start %}, page {{ c.page_start }}{% if c.page_end != c.page_start %}&ndash;{{ c.page_end }}{% endif %}{% endif %}{% if c.section %}, {{ c.section }}{% endif %}
+{% if c.quality in ('low','ocr') %}<span class="badge warn">{{ 'Read with OCR' if c.quality == 'ocr' else 'Questionable' }}</span>{% endif %}</p><pre class="text">{{ c.text }}</pre></article>
+{% else %}<p class="muted">No chunks to show.</p>{% endfor %}
+{% if last > 1 %}<p>{% if page > 1 %}<a href="?p={{ page-1 }}{{ '&show=problems' if only }}">Previous</a>{% endif %} Page {{ page }} of {{ last }} {% if page < last %}<a href="?p={{ page+1 }}{{ '&show=problems' if only }}">Next</a>{% endif %}</p>{% endif %}
+{% endblock %}

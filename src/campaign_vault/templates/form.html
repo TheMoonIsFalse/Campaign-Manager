@@ -1,0 +1,15 @@
+{% extends "base.html" %}{% block title %}{{ heading }}{% endblock %}{% block content %}
+<h1>{{ heading }}</h1><form method="post">
+<label>Name<input name="name" value="{{ values.name or '' }}" required autofocus></label>
+{% for f in fields %}{% set val = values[f.name] if values[f.name] is not none else '' %}<label>{{ f.label }}
+{% if f.type == 'long' %}<textarea name="{{ f.name }}">
+{{ val }}</textarea>
+{% elif f.type == 'choice' %}<select name="{{ f.name }}">{% for c in f.choices %}<option {{ 'selected' if c == val }}>{{ c }}</option>{% endfor %}</select>
+{% elif f.type in ('location', 'faction') %}<select name="{{ f.name }}"><option value="">None</option>{% for o in choices[f.type] %}<option value="{{ o.id }}" {{ 'selected' if o.id|string == val|string }}>{{ o.name }}</option>{% endfor %}</select>
+{% else %}<input name="{{ f.name }}" type="{{ 'date' if f.type == 'date' else 'number' if f.type == 'number' else 'text' }}" value="{{ val }}">{% endif %}</label>{% endfor %}
+{% if kind %}<div class="card player"><strong>For players</strong><label class="check"><input type="checkbox" name="player_visible" value="1" {{ 'checked' if values.player_visible }}> Players may see this</label>
+<label>{{ kind.player_label }}<textarea name="player_text">
+{{ values.player_text or '' }}</textarea></label><p class="muted">Player documents only ever contain the name and this box, and only when the box above is ticked.</p></div>
+<label>Tags, separated by commas<input name="tags" value="{{ values.tags or '' }}"></label>
+<label>Where this came from (optional)<input name="source_note" value="{{ values.source_note or '' }}"></label>{% endif %}
+<div class="actions"><button class="primary">Save</button><a class="button" href="{{ back }}">Cancel</a></div></form>{% endblock %}

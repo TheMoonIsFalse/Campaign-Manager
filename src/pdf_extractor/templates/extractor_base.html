@@ -1,0 +1,8 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}PDF Extractor{% endblock %}</title>
+<link rel="stylesheet" href="{{ url_for('extractor.static', filename='style.css') }}"></head>
+<body><header class="top"><a class="brand" href="{{ url_for('extractor.home') }}">PDF Extractor</a></header>
+<main>{% for cat, m in get_flashed_messages(with_categories=true) %}<p class="flash {{ cat }}" role="status">{{ m }}</p>{% endfor %}
+{% block content %}{% endblock %}</main>
+<script src="{{ url_for('extractor.static', filename='app.js') }}"></script></body></html>
