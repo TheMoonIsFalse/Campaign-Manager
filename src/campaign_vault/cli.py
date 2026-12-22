@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import argparse
+import shutil
 import sys
+import tempfile
 from pathlib import Path
 
 from localweb import AlreadyRunning, InstanceLock, data_home, reuse_running, serve, setup_logging
@@ -45,8 +47,13 @@ def main(argv=None) -> int:
             print(create_backup(Vault(home / "vault"), home / "backups"))
             return 0
         from .web import create_app
+        # Large uploads pass through here, not /tmp, which is often small or kept in memory.
+        scratch = home / "tmp"
+        shutil.rmtree(scratch, ignore_errors=True)
+        scratch.mkdir(parents=True)
+        tempfile.tempdir = str(scratch)
         app = create_app(home)
-        return serve(app, lock, args.port, not args.no_browser, app.jobs.shutdown)
+        return serve(app, lock, args.port, not args.no_browser, app.shutdown)
     except VaultError as e:
         print(e, file=sys.stderr)
         return 1

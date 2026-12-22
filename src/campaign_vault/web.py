@@ -3,6 +3,9 @@ tabs on two campaigns can never mix their data."""
 from __future__ import annotations
 
 import logging
+import mimetypes
+import re
+import shutil
 import tempfile
 from pathlib import Path
 
@@ -14,12 +17,17 @@ from pdf_extractor.jobs import JobQueue
 from pdf_extractor.web import make_blueprint
 from refpkg import LICENSE_STATUSES, load, open_package
 
-from . import __version__, backup, exports, references
+from . import __version__, backup, exports, recordings, references
 from .db import VaultError
 from .entities import CAMPAIGN_FIELDS, KINDS
 from .store import Vault
+from transcriber import install as speech
 
 log = logging.getLogger(__name__)
+UNLOCKED = ("static", "healthz", "add_recording")       # these take the lock themselves, or not at all
+PREP_FIELDS = ("prep", "opening_scene", "choices", "secrets", "fallbacks")
+PREP_KINDS = ("npc", "encounter", "location", "threat", "faction", "item", "handout", "note")
+QUICK_KINDS = ("npc", "encounter", "location", "threat")
 
 
 def create_app(home: Path) -> Flask:
@@ -27,13 +35,19 @@ def create_app(home: Path) -> Flask:
     secure(app)
     v = app.vault = Vault(home / "vault")
     jobs = app.jobs = JobQueue(home / "extractor")
+    talk = app.transcriber = recordings.Transcriber(v, home / "speech", home / "logs")
+
+    def shutdown():
+        jobs.shutdown()
+        talk.shutdown()
+    app.shutdown = shutdown
     backups = home / "backups"
     backups.mkdir(parents=True, exist_ok=True)
 
     # The extractor has its own locking and must stay responsive during long jobs.
     @app.before_request
     def take_lock():
-        if request.blueprint != "extractor" and request.endpoint not in ("static", "healthz"):
+        if request.blueprint != "extractor" and request.endpoint not in UNLOCKED:
             v.lock.acquire()
             g.locked = True
 
@@ -57,6 +71,26 @@ def create_app(home: Path) -> Flask:
     def marked(text):
         return Markup(str(escape(text)).replace("\x02", "<mark>").replace("\x03", "</mark>"))
 
+    app.add_template_filter(recordings.clock, "clock")
+
+    @app.template_filter("passage")
+    def passage(text, at, q):
+        """Escape a field, highlight the searched words and mark the passage to jump to."""
+        words = re.findall(r"\w+", q or "")
+        if not words:
+            return escape(text)
+        pattern = re.compile(r"\b(" + "|".join(map(re.escape, words)) + r")\w*", re.IGNORECASE)
+
+        def lit(part):
+            out, last = [], 0
+            for m in pattern.finditer(part):
+                out += [escape(part[last:m.start()]), Markup("<mark>%s</mark>") % m.group()]
+                last = m.end()
+            return Markup("").join([*out, escape(part[last:])])
+        if at is None or not 0 <= at < len(text):
+            return lit(text)
+        return escape(text[:at]) + Markup('<span id="found"></span>') + lit(text[at:at + 1600]) + escape(text[at + 1600:])
+
     @app.errorhandler(LookupError)
     @app.errorhandler(404)
     def missing(e):
@@ -71,7 +105,7 @@ def create_app(home: Path) -> Flask:
 
     @app.errorhandler(413)
     def too_big(_e):
-        return render_template("message.html", title="File too large", text="Uploads are limited to 2 GB."), 413
+        return render_template("message.html", title="File too large", text="Audio is limited to 20 GB, pasted text to 256 MB and other files to 2 GB."), 413
 
     @app.errorhandler(500)
     def broken(e):
@@ -170,7 +204,10 @@ def create_app(home: Path) -> Flask:
         k = kind_or_404(kind)
         r = v.record(cid, kind, rid)
         shown = [(f, exports.display(v, cid, f, r[f.name])) for f in k.fields if f.type != "number"]
-        return render_template("record.html", kind=k, r=r, shown=shown, links=v.links(cid, kind, rid),
+        spot, _, start = request.args.get("at", "").partition(":")
+        spot = (spot, int(start.split(":")[0])) if re.fullmatch(r"\d+(:\d+)?", start) else (None, None)
+        talks = recordings.listing(v, cid, rid) if kind == "session" else []
+        return render_template("record.html", kind=k, r=r, shown=shown, spot=spot, q=request.args.get("q", ""), talks=talks, links=v.links(cid, kind, rid),
                                options={o: v.records(cid, o) for o in KINDS},
                                exports=[(t, x[0]) for t, x in exports.TYPES.items() if x[1] == kind])
 
@@ -209,7 +246,166 @@ def create_app(home: Path) -> Flask:
         v.campaign(cid)
         q = request.args.get("q", "")
         return render_template("search.html", q=q, canon=v.search_canon(cid, q),
+                               talk=v.search_canon(cid, q, 20, recordings=True),
                                refs=references.search_reference(v, q, cid, limit=20))
+
+    # ----------------------------------------------------------- session planning
+    @app.route("/c/<int:cid>/prep", methods=["GET", "POST"])
+    @app.route("/c/<int:cid>/session/<int:sid>/prep", methods=["GET", "POST"])
+    def prep(cid, sid=None):
+        v.campaign(cid)
+        s = v.record(cid, "session", sid) if sid else None
+        last = v.previous_session(cid, s)
+        hooks = [h.strip(" -*\t") for h in (last["hooks"] if last else "").split("\n") if h.strip(" -*\t")]
+        used = {(l["kind"], l["id"]) for l in v.links(cid, "session", last["id"])} if last else set()
+        linked = {(l["kind"], l["id"]) for l in v.links(cid, "session", sid)} if sid else set()
+        if request.method == "POST":
+            f = request.form
+            values = {**(s or {}), **{k: f.get(k, "") for k in ("name", "date", *PREP_FIELDS)}}
+            carried = [h for h in f.getlist("carry") if h in hooks]
+            have = [h.strip(" -*\t") for h in values.get("hooks", "").split("\n")]
+            values["hooks"] = "\n".join(filter(None, [values.get("hooks", ""), *(f"- {h}" for h in carried if h not in have)]))
+            try:
+                sid = v.save_record(cid, "session", values, sid)
+            except VaultError as e:
+                flash(str(e), "error")
+                s = {**(s or {}), **values}
+                linked = {(k, int(i)) for k in PREP_KINDS for i in f.getlist(k) if i.isdigit()}
+            else:
+                for k in PREP_KINDS:
+                    exist = {r["id"] for r in v.records(cid, k)}
+                    wanted = {int(i) for i in f.getlist(k) if i.isdigit()} & exist
+                    if k in QUICK_KINDS:
+                        wanted |= {v.save_record(cid, k, {"name": n}) for n in f.get(f"new_{k}", "").split("\n") if n.strip()}
+                    v.set_links(cid, ("session", sid), k, wanted)
+                flash("Session plan saved.", "ok")
+                return redirect(url_for("record", cid=cid, kind="session", rid=sid))
+        picks = {k: sorted(v.records(cid, k), key=lambda r: ((k, r["id"]) not in linked, (k, r["id"]) not in used)) for k in PREP_KINDS}
+        kept = {h.strip(" -*\t") for h in (s or {}).get("hooks", "").split("\n")}
+        return render_template("prep.html", s=s or {"name": v.next_session_name(cid)}, sid=sid, last=last, hooks=hooks, kept=kept,
+                               picks=picks, used=used, linked=linked, quick=QUICK_KINDS,
+                               fields=[f for f in KINDS["session"].fields if f.name in PREP_FIELDS],
+                               threads=[t for t in v.records(cid, "thread") if t["status"] in ("Open", "Active")])
+
+    # ----------------------------------------------------------------- recordings
+    @app.get("/c/<int:cid>/recordings")
+    def recording_list(cid):
+        v.campaign(cid)
+        return render_template("recordings.html", rows=recordings.listing(v, cid), sessions=v.records(cid, "session"),
+                               ready=talk.ready, installing=talk.install_status, install_error=talk.install_error,
+                               download=speech.DOWNLOAD_MB, disk=speech.DISK_MB, chosen=request.args.get("session", type=int))
+
+    @app.get("/c/<int:cid>/recordings/status")
+    def recording_status(cid):
+        rows = [{k: r[k] for k in ("id", "state", "message")} |
+                {"text": f"{recordings.clock(r['position'])} of {recordings.clock(r['duration'])}" if r["duration"]
+                 else recordings.clock(r["position"])} for r in recordings.listing(v, cid)]
+        return {"installing": talk.install_status, "ready": talk.ready, "rows": rows}
+
+    @app.post("/c/<int:cid>/recordings")
+    def add_recording(cid):
+        request.max_content_length = 20 * 1024**3
+        files = [f for f in request.files.getlist("files") if f.filename]
+        typed = request.form.get("path", "").strip()
+        sid = request.form.get("session", type=int)
+        with v.lock:
+            v.campaign(cid)
+            recordings.check_session(v, cid, sid)
+        sources = [(f.filename, f.save) for f in files]
+        if typed:
+            src = Path(typed).expanduser()
+            if not src.is_file():
+                raise VaultError(f"No file was found at {src}.")
+            sources.append((src.name, lambda p: shutil.copyfile(src, p)))
+        if not sources:
+            raise VaultError("Choose an audio file first.")
+        for name, save in sources:      # copying hours of audio happens outside the lock
+            stored = recordings.new_name()
+            path = v.folder / "recordings" / stored
+            try:
+                save(path)
+                with v.lock:
+                    recordings.add(v, cid, name, stored, sid)
+            except BaseException:
+                path.unlink(missing_ok=True)
+                raise
+        talk.wake.set()
+        return redirect(url_for("recording_list", cid=cid))
+
+    @app.post("/c/<int:cid>/recordings/install")
+    def install_speech(cid):
+        v.campaign(cid)
+        talk.start_install()
+        return redirect(url_for("recording_list", cid=cid))
+
+    @app.get("/c/<int:cid>/recordings/<int:rid>")
+    def recording_view(cid, rid):
+        r = recordings.recording(v, cid, rid)
+        rows, q, per = recordings.lines(v, rid), request.args.get("q", ""), 200
+        page = max(request.args.get("p", 1, int), 1)
+        if at := request.args.get("at", type=int):
+            page = next((n for n, l in enumerate(rows) if l["id"] == at), 0) // per + 1
+        return render_template("recording.html", r=r, lines=rows[(page - 1) * per:page * per], page=page, at=at, q=q,
+                               last=max(1, -(-len(rows) // per)), sessions=v.records(cid, "session"),
+                               has_audio=recordings.audio_path(v, r).is_file())
+
+    @app.get("/c/<int:cid>/recordings/<int:rid>/audio")
+    def recording_audio(cid, rid):
+        r = recordings.recording(v, cid, rid)
+        path = recordings.audio_path(v, r).resolve()
+        if not path.is_file():
+            abort(404)
+        kind = mimetypes.guess_type(r["filename"])[0] or ""
+        safe = kind if kind.startswith(("audio/", "video/")) else "application/octet-stream"
+        return send_file(path, safe, conditional=True, download_name=r["filename"])
+
+    @app.get("/c/<int:cid>/recordings/<int:rid>/text")
+    def recording_text(cid, rid):
+        r = recordings.recording(v, cid, rid)
+        return app.response_class(recordings.as_text(v, rid), mimetype="text/plain", headers={
+            "Content-Disposition": f'attachment; filename="transcript-{backup._slug(Path(r["filename"]).stem).encode("ascii", "ignore").decode()}.txt"'})
+
+    @app.post("/c/<int:cid>/recordings/<int:rid>/<any(pause, resume, restart):action>")
+    def recording_action(cid, rid, action):
+        recordings.set_state(v, cid, rid, action)
+        talk.wake.set()
+        return redirect(url_for("recording_list", cid=cid))
+
+    @app.post("/c/<int:cid>/recordings/<int:rid>/session")
+    def recording_session(cid, rid):
+        recordings.set_session(v, cid, rid, request.form.get("session", type=int))
+        flash("Saved.", "ok")
+        return redirect(url_for("recording_view", cid=cid, rid=rid))
+
+    @app.post("/c/<int:cid>/recordings/<int:rid>/fix")
+    def recording_fix(cid, rid):
+        n = recordings.replace_word(v, cid, rid, request.form.get("heard", ""), request.form.get("correct", ""))
+        flash(f"Changed in {n} place(s).", "ok" if n else "warn")
+        return redirect(url_for("recording_view", cid=cid, rid=rid))
+
+    @app.post("/c/<int:cid>/recordings/<int:rid>/note")
+    def recording_note(cid, rid):
+        r = recordings.recording(v, cid, rid)
+        text = recordings.as_text(v, rid)
+        if not text:
+            raise VaultError("There is no transcript yet.")
+        nid = v.save_record(cid, "note", {"name": f"Transcript: {r['filename']}", "body": text, "source_note": f"Recording {r['filename']}"})
+        if r["session_id"]:
+            v.link(cid, ("session", r["session_id"]), ("note", nid))
+        flash("Saved as a note you can edit.", "ok")
+        return redirect(url_for("record", cid=cid, kind="note", rid=nid))
+
+    @app.post("/c/<int:cid>/recordings/<int:rid>/delete-audio")
+    def recording_delete_audio(cid, rid):
+        recordings.delete_audio(v, cid, rid)
+        flash("The audio was deleted. The transcript is kept.", "ok")
+        return redirect(url_for("recording_view", cid=cid, rid=rid))
+
+    @app.post("/c/<int:cid>/recordings/<int:rid>/delete")
+    def recording_delete(cid, rid):
+        recordings.delete(v, cid, rid)
+        flash("The recording and its transcript were deleted.", "ok")
+        return redirect(url_for("recording_list", cid=cid))
 
     @app.post("/c/<int:cid>/attachments")
     def add_attachment(cid):
@@ -387,11 +583,12 @@ def create_app(home: Path) -> Flask:
     @app.route("/backups", methods=["GET", "POST"])
     def backup_page():
         if request.method == "POST":
-            path = backup.create_backup(v, backups)
+            path = backup.create_backup(v, backups, "audio" in request.form)
             flash(f"Backup made and checked: {path.name}", "ok")
             return redirect(url_for("backup_page"))
         files = [(p.name, p.stat().st_size) for p in sorted(backups.glob("*.zip"), reverse=True)]
-        return render_template("backups.html", files=files, folder=backups)
+        audio = sum(p.stat().st_size for p in (v.folder / "recordings").iterdir())
+        return render_template("backups.html", files=files, folder=backups, audio=audio)
 
     @app.get("/backups/<name>")
     def download_backup(name):
@@ -399,11 +596,14 @@ def create_app(home: Path) -> Flask:
 
     @app.post("/backups/restore")
     def restore():
+        if v.one("SELECT 1 FROM recordings WHERE state='working'"):
+            raise VaultError("A recording is being transcribed. Pause it first, then restore.")
         if name := request.form.get("name"):
             info, kept = backup.restore_in_place(v, backup_path(name))
         else:
             with tempfile.TemporaryDirectory(dir=home) as tmp:
                 info, kept = backup.restore_in_place(v, saved_upload(tmp))
+        recordings.recover(v)
         c = info["counts"]
         flash(f"Restored {c['campaigns']} campaign(s) and {c['reference_sources']} reference source(s). "
               f"Your previous data was kept in {kept}", "ok")

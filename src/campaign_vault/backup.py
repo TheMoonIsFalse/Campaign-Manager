@@ -15,7 +15,7 @@ from pathlib import Path
 
 from refpkg import PackageError, safe_extract
 
-from . import __version__
+from . import __version__, recordings
 from .db import VaultError, connect
 from .entities import CAMPAIGN_FIELDS, KINDS
 from .exports import display
@@ -24,7 +24,7 @@ from .store import FILE_DIRS, Vault, now
 FORMAT = "campaign-vault-backup"
 CAMPAIGN_FORMAT = "campaign-vault-campaign"
 COUNTED = ["campaigns", *[k.table for k in KINDS.values()], "links", "attachments", "export_packets",
-           "reference_sources", "reference_chunks"]
+           "reference_sources", "reference_chunks", "recordings", "transcript_lines"]
 
 
 def counts(db) -> dict:
@@ -39,7 +39,8 @@ def _sha(path: Path) -> str:
     return h.hexdigest()
 
 
-def create_backup(v: Vault, dest_dir: Path) -> Path:
+def create_backup(v: Vault, dest_dir: Path, audio=True) -> Path:
+    """Transcripts are in the database and always included; the audio files are optional."""
     dest_dir.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now().strftime("%Y-%m-%d-%H%M%S")
     final = dest_dir / f"campaign-backup-{stamp}.zip"
@@ -53,13 +54,16 @@ def create_backup(v: Vault, dest_dir: Path) -> Path:
             v.db.backup(copy)
         files = {"vault/vault.db": snap}
         for d in FILE_DIRS:
+            if d == "recordings" and not audio:
+                continue
             for f in sorted((v.folder / d).rglob("*")):
                 if f.is_file() and not f.is_symlink():
                     files[f"vault/{f.relative_to(v.folder).as_posix()}"] = f
         try:
             with zipfile.ZipFile(partial, "w", zipfile.ZIP_DEFLATED) as zf:
                 for name, f in files.items():
-                    zf.write(f, name)
+                    # Audio is compressed already; trying again only costs time.
+                    zf.write(f, name, zipfile.ZIP_STORED if name.startswith("vault/recordings/") else zipfile.ZIP_DEFLATED)
                 for c in v.all("SELECT id FROM campaigns"):     # readable without this app
                     data = campaign_data(v, c["id"])
                     base = f"readable/{c['id']}-{_slug(data['campaign']['name'])}"
@@ -99,10 +103,10 @@ def _unpack(path: Path, dest: Path) -> dict:
     with closing(connect(dest / "vault" / "vault.db")) as db:
         if db.execute("PRAGMA integrity_check").fetchone()[0] != "ok" or db.execute("PRAGMA foreign_key_check").fetchone():
             raise VaultError("The database inside the backup is damaged.")
-        if counts(db) != expected:
+        if {t: n for t, n in counts(db).items() if t in expected} != expected:     # older backups list fewer tables
             raise VaultError("The backup's record counts do not match its contents.")
         for table, col in (("attachments", "stored_name"), ("export_packets", "output_path"),
-                           ("reference_sources", "stored_dir")):
+                           ("reference_sources", "stored_dir"), ("recordings", "stored_name")):
             for (val,) in db.execute(f"SELECT {col} FROM {table}"):
                 if not re.fullmatch(r"[0-9a-f]{32}", str(val)):
                     raise VaultError("The backup contains an unsafe file name.")
@@ -136,6 +140,13 @@ def restore_in_place(v: Vault, path: Path) -> tuple[dict, Path]:
         except BaseException:
             os.rename(kept, v.folder)
             raise
+        for f in (kept / "recordings").glob("*"):       # audio left out of the backup is still wanted
+            target = v.folder / "recordings" / f.name
+            if not target.exists():
+                try:
+                    os.link(f, target)
+                except OSError:
+                    shutil.copyfile(f, target)
     finally:
         v.open()
         shutil.rmtree(staged, ignore_errors=True)
@@ -158,6 +169,9 @@ def campaign_data(v: Vault, cid: int) -> dict:
         "links": [{a: l[a] for a in ("a_kind", "a_id", "b_kind", "b_id")}
                   for l in v.all("SELECT * FROM links WHERE campaign_id=?", cid)],
         "attachments": [{a: x[a] for a in ("filename", "stored_name", "note")} for x in v.attachments(cid)],
+        "recordings": [{**{a: r[a] for a in ("filename", "session_id", "duration", "created_at")},
+                        "lines": [[l["start"], l["end"], l["text"]] for l in recordings.lines(v, r["id"])]}
+                       for r in recordings.listing(v, cid)],
     }
 
 
@@ -177,6 +191,8 @@ def campaign_markdown(v: Vault, cid: int) -> str:
             for name, label in (("player_text", k.player_label), ("tags", "Tags"), ("source_note", "Source")):
                 if r[name]:
                     out.append(f"**{label}:** {r[name]}")
+    for r in recordings.listing(v, cid):
+        out += [f"## Recording: {r['filename']}", recordings.as_text(v, r["id"]) or "No transcript."]
     return "\n\n".join(out) + "\n"
 
 
@@ -225,11 +241,18 @@ def import_campaign(v: Vault, path: Path) -> int:
                     raise VaultError("The export contains an unsafe file name.")
                 src = root / "attachments" / a["stored_name"]
                 v.add_attachment(cid, a["filename"], lambda p, src=src: shutil.copyfile(src, p), a.get("note", ""))
+            for r in data.get("recordings", []):
+                rid = recordings.add(v, cid, r["filename"], recordings.new_name(),
+                                     ids["session", r["session_id"]] if r["session_id"] is not None else None, "done", r["duration"])
+                with v.db:
+                    v.db.executemany("INSERT INTO transcript_lines(recording_id,start,end,text) VALUES (?,?,?,?)",
+                                     [(rid, a, b, str(t)) for a, b, t in r["lines"]])
+                    recordings.index(v, rid)
             return cid
         except BaseException as e:
             if cid is not None:
                 v.set_archived(cid, True)
                 v.delete_campaign(cid, v.campaign(cid)["name"])
-            if isinstance(e, (KeyError, TypeError, AttributeError, OSError, LookupError)):
+            if isinstance(e, (KeyError, TypeError, ValueError, AttributeError, OSError, LookupError)):
                 raise VaultError("The exported campaign is damaged, so nothing was imported.") from e
             raise

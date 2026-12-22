@@ -5,4 +5,4 @@
 <div class="actions"><a class="button primary" href="{{ url_for('campaign_form') }}">New campaign</a></div>
 {% if archived %}<h2>Archived</h2><ul class="list">{% for c in archived %}<li><a href="{{ url_for('campaign', cid=c.id) }}">{{ c.name }}</a></li>{% endfor %}</ul>{% endif %}
 <details><summary>Bring in a campaign exported from another computer</summary><form method="post" action="{{ url_for('import_campaign') }}" enctype="multipart/form-data"><label>Campaign zip<input type="file" name="file" accept=".zip" required></label><button>Import campaign</button></form></details>
-<p class="muted">Version {{ app_version }}. Runs only on this computer. No AI is used or needed.</p>{% endblock %}
+<p class="muted">Version {{ app_version }}. Runs only on this computer.</p>{% endblock %}

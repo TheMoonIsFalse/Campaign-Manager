@@ -20,6 +20,8 @@ TYPES = {
     "status": ("Campaign status page", None, False),
 }
 
+EXCERPT = 3000      # longest text shown for a related record
+
 
 class Doc:
     def __init__(self, title, subtitle, player_safe):
@@ -85,12 +87,11 @@ def build(v: Vault, cid: int, type_: str, rid: int | None = None) -> Doc:
 def _packet(v, cid, doc, s):
     if s["date"]:
         doc.p(f"Date: {s['date']}")
-    earlier = v.one("SELECT name, recap, hooks FROM sessions WHERE campaign_id=? AND id<>? AND recap<>'' AND "
-                    "(CASE WHEN ? IS NOT NULL THEN date < ? ELSE id < ? END) "
-                    "ORDER BY date DESC, id DESC LIMIT 1", cid, s["id"], s["date"], s["date"], s["id"])
+    earlier = v.previous_session(cid, s)
     if earlier:
         doc.section(f"Last time: {earlier['name']}", earlier["recap"])
-    for key, heading in (("opening_scene", "Opening scene"), ("choices", "Likely player choices"),
+    doc.section("Hooks to pick up", s["hooks"] or (earlier["hooks"] if earlier else ""))
+    for key, heading in (("prep", "Prep notes"), ("opening_scene", "Opening scene"), ("choices", "Likely player choices"),
                          ("secrets", "Secrets and reveals"), ("consequences", "Consequences"),
                          ("fallbacks", "Fallbacks")):
         doc.section(heading, s[key])
@@ -106,8 +107,6 @@ def _packet(v, cid, doc, s):
         doc.h("Open plot hooks")
         for t in open_threads:
             doc.p(f"{t['name']}: {t['next_beat'] or t['description'] or 'no notes yet'}")
-    if earlier:
-        doc.section("Unresolved from last time", earlier["hooks"])
     return doc
 
 
@@ -147,6 +146,8 @@ def _fields(v, cid, doc, kind, rec, level):
         if level:
             doc.section(f.label, val, level)
         else:
+            if len(val) > EXCERPT:      # a linked 200-page note must not swallow the packet
+                val = val[:EXCERPT].rsplit(" ", 1)[0] + " ... (shortened; the full text is in the app)"
             doc.p(f"{f.label}: {val}")
     if rec["player_text"] and not level:
         doc.p(f"{KINDS[kind].player_label}: {rec['player_text']}")

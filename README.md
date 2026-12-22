@@ -3,7 +3,8 @@
 **Campaign Vault** keeps your campaigns, session notes, NPCs, plot hooks and printouts.
 **PDF Extractor** turns rulebook PDFs into searchable text the Vault can use.
 
-Both run only on your own Linux computer. No AI, account or internet connection is needed after the first setup.
+Both run only on your own Linux computer. No account or internet connection is needed after the first setup.
+The one AI feature, turning recordings into text, is optional and also runs on your computer.
 
 > **Privacy:** the database and backups are not encrypted and contain your DM secrets and book text.
 > Never commit them, or any copyrighted PDF, to a public repository.
@@ -41,6 +42,9 @@ To run the extractor on its own: `./campaign-tools extractor`. From the command 
 
 | To do this | Go to |
 |---|---|
+| Plan the next session | Plan next session, on the campaign page |
+| Keep a huge paste or text file | Notes, New note |
+| Turn a session recording into text | Recordings |
 | Add a rulebook PDF | Import PDFs, then Review, then Review and add to library |
 | Add packages you already have | Reference library, Add books |
 | Print a session packet or player recap | Open the session, or Print and export |
@@ -52,6 +56,23 @@ To run the extractor on its own: `./campaign-tools extractor`. From the command 
 "Players may see this" is ticked. Everything is hidden until you tick it.
 
 **Importing a book twice:** by default the second copy is skipped. You can choose to replace the old one or keep both.
+
+## Session recordings
+
+> **Privacy:** ask everyone at the table before recording. Audio and transcripts stay on this computer, unencrypted.
+
+1. Open **Recordings** and press **Download and set up**. This is a 540 MB download, done once.
+2. Add your audio file and pick its session. MP3, M4A, WAV, OGG, FLAC and most others work.
+3. Leave the app open. You can pause, close it, and carry on later without losing anything.
+
+- It needs about 1 GB of free memory while working. In testing on 4 processor cores, one hour of audio took about 6 minutes.
+- Names are often misheard. **Fix a misheard name everywhere** corrects one across the whole transcript.
+- It does not say who is speaking.
+- Transcripts have their own group in search and are never mixed into your campaign notes unless you press **Save as a note**.
+- To remove the speech model, close the app and delete `~/CampaignTools/speech`.
+
+Speech model: [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) by NVIDIA, CC BY 4.0, converted by
+[sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), Apache 2.0. Neither is included in this repository.
 
 ## Badly made PDFs
 
@@ -69,7 +90,8 @@ Everything is in `~/CampaignTools` (change it with `--home` or `CAMPAIGN_TOOLS_H
 
 | Folder | Contents |
 |---|---|
-| `vault/` | database, attachments, exported documents, reference packages |
+| `vault/` | database, attachments, session audio, exported documents, reference packages |
+| `speech/` | the optional speech model. Not in backups; download it again |
 | `extractor/` | uploaded PDFs, extracted packages, one log per PDF. **Not in backups**; books added to the library are |
 | `backups/` | backup zips |
 | `logs/app.log` | problems |
@@ -91,9 +113,10 @@ Install as above, open Backups, and choose the zip under "Restore from a file". 
 
 - The heading shown above a search result is worked out from text size and is occasionally wrong. The page number is reliable.
 - Two-column pages are read in order. Three columns, sidebars and complex tables may come out jumbled; check the preview.
-- Uploads are limited to 2 GB. For larger backups use the `restore` command.
+- Pasted text is limited to 256 MB per save, audio to 20 GB and other uploads to 2 GB. For larger backups use the `restore` command.
+- A very long related note is shortened in the printed DM packet. The app always keeps all of it.
 - One user on one computer. It is not built to be put on a network.
-- There is no AI feature yet.
+- There is no AI helper that reads or writes notes yet.
 
 ## Development
 

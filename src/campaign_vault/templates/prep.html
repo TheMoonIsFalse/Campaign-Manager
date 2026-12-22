@@ -1,0 +1,14 @@
+{% extends "base.html" %}{% block title %}Plan session{% endblock %}{% block content %}
+<h1>{{ 'Plan ' + s.name if sid else 'Plan next session' }}</h1><form method="post" data-guard>
+<div class="grid"><label>Name<input name="name" value="{{ s.name or '' }}" required></label><label>Date<input name="date" type="date" value="{{ s.date or '' }}"></label></div>
+{% if last %}<section class="card"><h2>From {{ last.name }}</h2>
+{% if last.recap %}<details><summary>What happened</summary><div class="prose">{{ last.recap }}</div></details>{% endif %}
+{% if last.next_prep %}<p><strong>You wanted to prepare:</strong></p><div class="prose">{{ last.next_prep }}</div>{% endif %}
+{% if hooks %}<fieldset><legend>Unresolved hooks to carry over</legend>{% for h in hooks %}<label class="check"><input type="checkbox" name="carry" value="{{ h }}" {{ 'checked' if not sid or h in kept }} {{ 'disabled' if h in kept }}> {{ h }}</label>{% endfor %}</fieldset>{% else %}<p class="muted">No unresolved hooks were written down.</p>{% endif %}</section>{% endif %}
+{% if threads %}<section class="card"><h2>Open plot hooks</h2><ul class="list">{% for t in threads %}<li><a href="{{ url_for('record', cid=camp.id, kind='thread', rid=t.id) }}" target="_blank" rel="noopener">{{ t.name }}</a>{% if t.next_beat %}: {{ t.next_beat|truncate(200) }}{% endif %}</li>{% endfor %}</ul><p class="muted">These go into the DM packet by themselves.</p></section>{% endif %}
+{% for f in fields %}<label>{{ f.label }}<textarea name="{{ f.name }}">
+{{ s[f.name] or '' }}</textarea></label>{% endfor %}
+<h2>Who and what is in it</h2><p class="muted">Everything ticked is printed in the DM packet. Anything used last session is listed first.</p>
+<div class="cards">{% for k, rows in picks.items() if rows or k in quick %}<fieldset class="card"><legend>{{ kinds[k].plural }}</legend><div class="pick">{% for r in rows %}<label class="check"><input type="checkbox" name="{{ k }}" value="{{ r.id }}" {{ 'checked' if (k, r.id) in linked }}> {{ r.name }}{% if (k, r.id) in used %} <span class="muted">last session</span>{% endif %}</label>{% endfor %}</div>
+{% if k in quick %}<label>Add new, one name per line<textarea name="new_{{ k }}" class="short"></textarea></label>{% endif %}</fieldset>{% endfor %}</div>
+<div class="actions"><button class="primary">Save plan</button><a class="button" href="{{ url_for('record', cid=camp.id, kind='session', rid=sid) if sid else url_for('campaign', cid=camp.id) }}">Cancel</a></div></form>{% endblock %}

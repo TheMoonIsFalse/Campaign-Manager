@@ -5,6 +5,25 @@ document.addEventListener("submit", e => {
 });
 document.addEventListener("change", e => { if (e.target.dataset.go !== undefined && e.target.value) location = e.target.value; });
 
+// Warn before losing a long paste.
+for (const f of document.querySelectorAll("form[data-guard]")) {
+  let dirty = false;
+  f.addEventListener("input", () => { dirty = true; });
+  f.addEventListener("submit", () => { dirty = false; });
+  addEventListener("beforeunload", e => { if (dirty) e.preventDefault(); });
+}
+document.addEventListener("change", async e => {
+  const id = e.target.dataset.fill;
+  if (!id || !e.target.files.length) return;
+  const box = document.getElementById(id), text = await e.target.files[0].text();
+  box.value = box.value ? box.value + "\n\n" + text : text;
+  e.target.value = "";
+});
+document.addEventListener("click", e => {
+  const player = document.getElementById("player");
+  if (e.target.dataset.seek && player) { player.currentTime = +e.target.dataset.seek; player.play(); }
+});
+
 const drop = document.getElementById("drop");
 if (drop) {
   const input = drop.querySelector("input"), chosen = document.getElementById("chosen");
@@ -47,6 +66,25 @@ if (queue) {
       wasBusy = busy;
     } catch { /* the app may be restarting; keep trying */ }
     setTimeout(poll, busy ? 1000 : 4000);
+  };
+  poll();
+}
+
+const recs = document.getElementById("recordings");
+if (recs) {
+  const poll = async () => {
+    try {
+      const s = await (await fetch(recs.dataset.status)).json(), box = document.getElementById("installing");
+      if (!!box !== !!s.installing) { location.reload(); return; }
+      if (box) box.textContent = s.installing;
+      for (const r of s.rows) {
+        const tr = recs.querySelector(`tr[data-id="${r.id}"]`);
+        if (!tr || tr.dataset.state !== r.state) { location.reload(); return; }
+        if (r.state !== "done") tr.querySelector(".progress").textContent = r.text;
+      }
+      if (!s.installing && !s.rows.some(r => r.state === "waiting" || r.state === "working")) return;
+    } catch { /* the app may be restarting; keep trying */ }
+    setTimeout(poll, 2000);
   };
   poll();
 }

@@ -125,14 +125,17 @@ def test_backup_restore_and_attachments(web, app):
     assert "Keep (imported)" in ok(web.post("/campaigns/import", data={"file": (io.BytesIO(z), "c.zip")}, follow_redirects=True))
 
 
-def test_no_ai_or_outside_network_code():
+def test_only_the_speech_download_can_reach_the_internet():
     from pathlib import Path
     import campaign_vault
     src = Path(campaign_vault.__file__).parent.parent
-    text = "\n".join(p.read_text("utf-8") for p in src.rglob("*.py")) + \
+    text = "\n".join(p.read_text("utf-8") for p in src.rglob("*.py")
+                     if p != src / "transcriber" / "install.py") + \
         "\n".join(p.read_text("utf-8") for p in src.rglob("*.html"))
     assert not re.search(r"^\s*(import|from) (openai|anthropic|requests|httpx|llama_cpp|ollama)", text, re.M)
     assert not re.search(r"https?://(?!127\.0\.0\.1)[a-z]", text)
+    speech = (src / "transcriber" / "install.py").read_text("utf-8")
+    assert re.findall(r"https?://[^/\"]+/[^/\"]+", speech) == ["https://github.com/k2-fsa"]
 
 
 def test_second_launch_reuses_running_copy(tmp_path):

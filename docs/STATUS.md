@@ -12,10 +12,14 @@ confirmed to match it.
 | Batch survives bad files and crashes | Done | `test_batch_survives_bad_file_and_crash_and_keeps_working`, `test_killed_worker_and_cancel` |
 | Two columns, stat blocks, page tracing | Done; also checked by hand-run on the official SRD 5.1 (403 pages) and SRD 5.2.1 (364 pages), about a minute each. **Not tried on third-party books** | `test_columns_and_stat_block` |
 | Badly made PDFs: skip what cannot be read | Done; also run against Mozilla's pdf.js test collection | `tests/test_messy_pdfs.py` |
-| Works fully without AI | Done; no AI code exists | `test_no_ai_or_outside_network_code` |
+| Plan the next session from the last one | Done | `test_plan_next_session` |
+| Very long notes, search opens the right spot | Done; tested with a 5 MB note | `test_huge_note_is_kept_whole_and_searchable` |
+| Recordings to text, offline, resumes after a stop | Done; tried on generated table talk, quiet audio and three short human clips. **Not tried on a real session recording** | `tests/test_sessions.py`; `test_real_speech` needs `SPEECH_MODEL` and `SPEECH_FILE` |
+| Works fully without AI | Done; only the speech setup can reach the internet, and only when asked | `test_nothing_is_downloaded_without_asking`, `test_only_the_speech_download_can_reach_the_internet` |
 | DM packet, player-safe recap | Done | `test_player_documents_never_leak`, `test_dm_documents` |
 | Backup and restore | Done; tested to a new folder, **not a second computer** | `test_backup_restores_everything_elsewhere` |
-| Optional AI | Not started | |
+| Knowing who is speaking in a recording | Not started | |
+| Optional AI helper for notes | Not started | |
 | Larger tool launcher | Not started (later milestone) | |
 
 ## When the old files turn up

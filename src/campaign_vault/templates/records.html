@@ -1,5 +1,5 @@
 {% extends "base.html" %}{% block title %}{{ kind.plural }}{% endblock %}{% block content %}
-<h1>{{ kind.plural }}</h1><div class="actions"><a class="button primary" href="{{ url_for('record_form', cid=camp.id, kind=kind.key) }}">New {{ kind.label if kind.key == 'npc' else kind.label|lower }}</a></div>
+<h1>{{ kind.plural }}</h1><div class="actions">{% if kind.key == 'session' %}<a class="button primary" href="{{ url_for('prep', cid=camp.id) }}">Plan next session</a>{% endif %}<a class="button primary" href="{{ url_for('record_form', cid=camp.id, kind=kind.key) }}">New {{ kind.label if kind.key == 'npc' else kind.label|lower }}</a></div>
 {% if tags %}<p>Tags: <a href="?">all</a>{% for t in tags %} <a href="{{ url_for('records', cid=camp.id, kind=kind.key, tag=t) }}">{% if t == tag %}<strong>{{ t }}</strong>{% else %}{{ t }}{% endif %}</a>{% endfor %}</p>{% endif %}
 {% if rows %}<table><thead><tr><th>Name</th><th>Details</th><th>Tags</th><th>Players</th></tr></thead><tbody>{% for r in rows %}<tr><td><a href="{{ url_for('record', cid=camp.id, kind=kind.key, rid=r.id) }}">{{ r.name }}</a></td>
 <td>{{ [r.date, r.event_date, r.status, r.role, r.region, r.holder, r.handout_type]|select|join(', ') }}</td><td>{{ r.tags }}</td><td>{{ 'Visible' if r.player_visible else 'Hidden' }}</td></tr>{% endfor %}</tbody></table>

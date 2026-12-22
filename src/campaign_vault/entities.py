@@ -31,12 +31,13 @@ def _f(name, label, type="long", *choices):
 KINDS = {k.key: k for k in [
     Kind("session", "sessions", "Session", "Sessions", (
         _f("date", "Date played", "date"),
-        _f("opening_scene", "Opening scene"), _f("choices", "Likely player choices"),
+        _f("prep", "Prep notes"), _f("opening_scene", "Opening scene"), _f("choices", "Likely player choices"),
         _f("secrets", "Secrets and reveals"), _f("fallbacks", "Fallbacks if things go sideways"),
         _f("recap", "DM recap"), _f("events", "Events"), _f("player_actions", "Player actions"),
         _f("discoveries", "Discoveries"), _f("consequences", "Consequences"),
         _f("hooks", "Unresolved hooks"), _f("next_prep", "Prep for next time"),
     ), "date IS NULL, date DESC, id DESC", "Player recap"),
+    Kind("note", "notes", "Note", "Notes", (_f("body", "Text"),)),
     Kind("npc", "npcs", "NPC", "NPCs", (
         _f("role", "Role", "text"), _f("location_id", "Location", "location"),
         _f("faction_id", "Faction", "faction"), _f("attitude", "Attitude", "text"),

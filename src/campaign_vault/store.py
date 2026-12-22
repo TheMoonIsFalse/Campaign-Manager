@@ -11,7 +11,8 @@ from pathlib import Path
 from .db import VaultError, connect
 from .entities import CAMPAIGN_FIELDS, KINDS
 
-FILE_DIRS = ("references", "attachments", "exports")
+FILE_DIRS = ("references", "attachments", "exports", "recordings")
+PASSAGE = 1500      # characters per search passage
 
 
 def now() -> str:
@@ -25,6 +26,18 @@ def fts_query(text: str) -> str:
     return " ".join(f'"{w}"' for w in words[:-1]) + (f' "{words[-1]}"*' if words else "")
 
 
+def passages(text: str, size=PASSAGE):
+    """Cut long text into (start, end) pieces at paragraph, line, sentence or word ends."""
+    start = 0
+    while len(text) - start > size:
+        cut = next((c + len(sep) for sep in ("\n\n", "\n", ". ", " ")
+                    if (c := text.rfind(sep, start + size // 3, start + size)) > 0), start + size)
+        yield start, cut
+        start = cut
+    if text[start:].strip():
+        yield start, len(text)
+
+
 class Vault:
     def __init__(self, folder: Path):
         self.folder = Path(folder)
@@ -36,6 +49,14 @@ class Vault:
         for d in FILE_DIRS:
             (self.folder / d).mkdir(exist_ok=True)
         self.db = connect(self.folder / "vault.db")
+        if self.one("SELECT 1 FROM sqlite_master WHERE name='reindex_needed'"):
+            with self.db:       # finishing an upgrade; repeated safely if interrupted
+                self.db.execute("DELETE FROM canon_fts")
+                for c in self.all("SELECT id FROM campaigns"):
+                    for kind in KINDS:
+                        for r in self.records(c["id"], kind):
+                            self._index(c["id"], kind, r["id"])
+                self.db.execute("DROP TABLE reindex_needed")
 
     def close(self):
         self.db.close()
@@ -79,6 +100,8 @@ class Vault:
             raise VaultError("The name you typed does not match, so nothing was deleted.")
         files = [self.folder / "attachments" / a["stored_name"] for a in self.attachments(cid)]
         files += [self.folder / "exports" / f"{e['output_path']}{x}" for e in self.packets(cid) for x in (".pdf", ".md")]
+        files += [self.folder / "recordings" / r["stored_name"]
+                  for r in self.all("SELECT stored_name FROM recordings WHERE campaign_id=?", cid)]
         with self.db:
             self.db.execute("DELETE FROM canon_fts WHERE campaign_id=?", (cid,))
             self.db.execute("DELETE FROM campaigns WHERE id=?", (cid,))
@@ -139,12 +162,23 @@ class Vault:
         return self.save_record(target, kind, r)
 
     def _index(self, cid, kind, rid):
+        """Short fields share one search entry. Long ones get an entry per passage, so a
+        search can point at the right spot in a very long note."""
         r = self.record(cid, kind, rid)
-        body = [r["tags"], r["player_text"], r["source_note"]]
-        body += [str(r[f.name] or "") for f in KINDS[kind].fields if f.type not in ("location", "faction", "number")]
+        names = [f.name for f in KINDS[kind].fields if f.type not in ("location", "faction", "number")]
+        short, entries = [], []
+        for name in [*names, "tags", "player_text", "source_note"]:
+            text = str(r[name] or "")
+            if len(text) <= PASSAGE:
+                short.append(text)
+            else:
+                entries += [(text[a:b], f"{name}:{a}:{b}") for a, b in passages(text)]
+        self._write_index(cid, kind, rid, r["name"], [("\n".join(filter(None, short)), ""), *entries])
+
+    def _write_index(self, cid, kind, rid, name, entries):
         self.db.execute("DELETE FROM canon_fts WHERE kind=? AND record_id=?", (kind, rid))
-        self.db.execute("INSERT INTO canon_fts(name, body, kind, record_id, campaign_id) VALUES (?,?,?,?,?)",
-                        (r["name"], "\n".join(filter(None, body)), kind, rid, cid))
+        self.db.executemany("INSERT INTO canon_fts(name, body, kind, record_id, campaign_id, loc) VALUES (?,?,?,?,?,?)",
+                            [(name, body, kind, rid, cid, loc) for body, loc in entries])
 
     # ----------------------------------------------------------------- links
     def links(self, cid: int, kind: str, rid: int):
@@ -171,12 +205,57 @@ class Vault:
             self.db.execute("DELETE FROM links WHERE campaign_id=? AND id=?", (cid, link_id))
 
     # ---------------------------------------------------------------- search
-    def search_canon(self, cid: int, text: str, limit=50):
+    def search_canon(self, cid: int, text: str, limit=50, recordings=False):
+        """Best passages first, at most three per record. With several words, records that hold
+        them all in different places follow. Recordings are searched separately: talk is not canon."""
         q = fts_query(text)
         if not q:
             return []
-        return self.all("SELECT kind, record_id, name, snippet(canon_fts,1,'\x02','\x03',' … ',24) AS snippet "
-                        "FROM canon_fts WHERE canon_fts MATCH ? AND campaign_id=? ORDER BY rank LIMIT ?", q, cid, limit)
+        which = "kind='recording'" if recordings else "kind<>'recording'"
+        base = ("SELECT kind, record_id, name, loc, snippet(canon_fts,1,'\x02','\x03',' … ',24) AS snippet FROM canon_fts "
+                f"WHERE canon_fts MATCH ? AND campaign_id=? AND {which} ")
+        rows = self.all(base + "ORDER BY bm25(canon_fts, 6.0, 1.0) LIMIT 1000", q, cid)
+        words = q.split()
+        if len(words) > 1:
+            pick = " INTERSECT ".join([f"SELECT kind, record_id FROM canon_fts WHERE canon_fts MATCH ? AND campaign_id=? AND {which}"]
+                                      * len(words))
+            args = [x for w in words for x in (w, cid)]
+            for r in self.all(pick + " LIMIT ?", *args, limit):
+                if not any((x["kind"], x["record_id"]) == (r["kind"], r["record_id"]) for x in rows):
+                    rows += self.all(base + "AND kind=? AND record_id=? ORDER BY rank LIMIT 1",
+                                     " OR ".join(words), cid, r["kind"], r["record_id"])
+        out, seen = [], {}
+        for r in rows:
+            key = r["kind"], r["record_id"]
+            seen[key] = seen.get(key, 0) + 1
+            if seen[key] <= 3 and len(out) < limit:
+                out.append(r)
+        for r in out:
+            r["total"] = seen[r["kind"], r["record_id"]]
+        return out
+
+    # ----------------------------------------------------------- session planning
+    def previous_session(self, cid: int, session: dict | None = None):
+        """The session before this one, or the latest one when planning a new session."""
+        if session is None:
+            return next(iter(self.records(cid, "session")), None)
+        date, sid = session["date"], session["id"]
+        return self.one("SELECT * FROM sessions WHERE campaign_id=? AND id<>? AND "
+                        "(CASE WHEN ? IS NOT NULL THEN date < ? OR (date = ? AND id < ?) ELSE id < ? END) "
+                        "ORDER BY date DESC, id DESC LIMIT 1", cid, sid, date, date, date, sid, sid)
+
+    def next_session_name(self, cid: int) -> str:
+        names = [s["name"] for s in self.records(cid, "session")]
+        numbers = [int(m.group(1)) for n in names if (m := re.search(r"session\s+(\d{1,5})", n, re.I))]
+        return f"Session {max(numbers, default=len(names)) + 1}"
+
+    def set_links(self, cid: int, a: tuple[str, int], kind: str, wanted: set[int]):
+        """Make `wanted` the only records of one kind related to `a`."""
+        have = {l["id"]: l["link_id"] for l in self.links(cid, *a) if l["kind"] == kind}
+        for rid in wanted - set(have):
+            self.link(cid, a, (kind, rid))
+        for rid in set(have) - wanted:
+            self.unlink(cid, have[rid])
 
     # ----------------------------------------------------------- attachments
     def attachments(self, cid: int):

@@ -24,7 +24,7 @@ def data_home() -> Path:
 
 
 def secure(app: Flask) -> None:
-    app.config.update(MAX_CONTENT_LENGTH=2 * 1024**3, MAX_FORM_MEMORY_SIZE=20 * 1024**2,
+    app.config.update(MAX_CONTENT_LENGTH=2 * 1024**3, MAX_FORM_MEMORY_SIZE=256 * 1024**2,
                       SESSION_COOKIE_SAMESITE="Strict", SESSION_COOKIE_HTTPONLY=True)
     app.secret_key = secrets.token_bytes(32)
 
@@ -101,7 +101,7 @@ def serve(app: Flask, lock: InstanceLock, port: int, open_browser: bool, on_stop
     from waitress import create_server
     sock = bind(port)
     url = f"http://127.0.0.1:{sock.getsockname()[1]}/"
-    server = create_server(app, sockets=[sock], threads=8, max_request_body_size=2 * 1024**3)
+    server = create_server(app, sockets=[sock], threads=8, max_request_body_size=20 * 1024**3)
     lock.publish(url)
     print(f"{app.name} is running at {url}\nPress Ctrl+C in this window to stop it.", flush=True)
     if open_browser:

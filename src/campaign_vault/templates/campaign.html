@@ -1,6 +1,6 @@
 {% extends "base.html" %}{% block content %}
 <h1>{{ camp.name }}</h1><p><span class="badge">{{ camp.status }}</span> <span class="muted">{{ [camp.rules_system, camp.tone]|select|join(', ') }}</span></p>
-<div class="actions"><a class="button" href="{{ url_for('campaign_form', cid=camp.id) }}">Edit campaign</a><a class="button" href="{{ url_for('download_campaign', cid=camp.id) }}">Export this campaign</a>
+<div class="actions"><a class="button primary" href="{{ url_for('prep', cid=camp.id) }}">Plan next session</a><a class="button" href="{{ url_for('campaign_form', cid=camp.id) }}">Edit campaign</a><a class="button" href="{{ url_for('download_campaign', cid=camp.id) }}">Export this campaign</a>
 <form method="post" action="{{ url_for('archive', cid=camp.id) }}"><input type="hidden" name="archived" value="{{ 0 if camp.archived else 1 }}"><button>{{ 'Bring back from archive' if camp.archived else 'Archive' }}</button></form></div>
 {% if camp.summary %}<h2>Summary</h2><div class="prose">{{ camp.summary }}</div>{% endif %}
 {% if camp.party %}<h2>Active party</h2><div class="prose">{{ camp.party }}</div>{% endif %}

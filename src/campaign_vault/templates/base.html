@@ -8,7 +8,7 @@
 {% for c in campaigns %}<option value="{{ url_for('campaign', cid=c.id) }}">{{ c.name }}</option>{% endfor %}</select>{% endif %}</header>
 {% if camp %}<div class="campaign"><span>Campaign:</span> <strong><a href="{{ url_for('campaign', cid=camp.id) }}">{{ camp.name }}</a></strong>{% if camp.archived %}<span>(archived)</span>{% endif %}
 <form class="search" action="{{ url_for('search', cid=camp.id) }}"><input name="q" type="search" aria-label="Search this campaign" placeholder="Search" value="{{ q or '' }}"><button>Search</button></form></div>
-<nav class="kinds" aria-label="Campaign sections">{% for k in kinds.values() %}<a href="{{ url_for('records', cid=camp.id, kind=k.key) }}">{{ k.plural }}</a>{% endfor %}<a href="{{ url_for('export_list', cid=camp.id) }}">Print and export</a></nav>{% endif %}
+<nav class="kinds" aria-label="Campaign sections">{% for k in kinds.values() %}<a href="{{ url_for('records', cid=camp.id, kind=k.key) }}">{{ k.plural }}</a>{% endfor %}<a href="{{ url_for('recording_list', cid=camp.id) }}">Recordings</a><a href="{{ url_for('export_list', cid=camp.id) }}">Print and export</a></nav>{% endif %}
 <main>{% for cat, m in get_flashed_messages(with_categories=true) %}<p class="flash {{ cat }}" role="status">{{ m }}</p>{% endfor %}
 {% block content %}{% endblock %}</main>
 <script src="{{ url_for('extractor.static', filename='app.js') }}"></script></body></html>

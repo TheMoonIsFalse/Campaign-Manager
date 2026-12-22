@@ -82,6 +82,25 @@ CREATE TRIGGER reference_chunks_au AFTER UPDATE ON reference_chunks BEGIN
 CREATE VIRTUAL TABLE canon_fts USING fts5(name, body, kind UNINDEXED, record_id UNINDEXED,
   campaign_id UNINDEXED, tokenize="unicode61 remove_diacritics 2");""",
     ]),
+    # 2: notes, session prep, recordings, and search that finds the spot inside long text
+    "\n".join([
+        "ALTER TABLE sessions ADD COLUMN prep TEXT NOT NULL DEFAULT '';",
+        _record("notes", _t("body")),
+        """CREATE TABLE recordings (id INTEGER PRIMARY KEY,
+  campaign_id INTEGER NOT NULL REFERENCES campaigns(id) ON DELETE CASCADE,
+  session_id INTEGER REFERENCES sessions(id) ON DELETE SET NULL,
+  filename TEXT NOT NULL, stored_name TEXT NOT NULL UNIQUE, duration REAL, position REAL NOT NULL DEFAULT 0,
+  state TEXT NOT NULL DEFAULT 'waiting', message TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL);
+CREATE INDEX recordings_campaign ON recordings(campaign_id);
+CREATE TABLE transcript_lines (id INTEGER PRIMARY KEY,
+  recording_id INTEGER NOT NULL REFERENCES recordings(id) ON DELETE CASCADE,
+  start REAL NOT NULL, end REAL NOT NULL, text TEXT NOT NULL);
+CREATE INDEX transcript_lines_recording ON transcript_lines(recording_id, start);
+DROP TABLE canon_fts;
+CREATE VIRTUAL TABLE canon_fts USING fts5(name, body, kind UNINDEXED, record_id UNINDEXED,
+  campaign_id UNINDEXED, loc UNINDEXED, tokenize="unicode61 remove_diacritics 2");
+CREATE TABLE reindex_needed (x);""",
+    ]),
 ]
 
 
