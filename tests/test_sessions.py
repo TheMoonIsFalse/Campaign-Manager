@@ -18,10 +18,16 @@ from transcriber import install
 
 FAKE = r'''
 import json, sys, time
-start = float(sys.argv[1]); say = lambda **m: print(json.dumps(m), flush=True)
+say = lambda **m: print(json.dumps(m), flush=True)
+if sys.argv[4] == "speakers":
+    from pathlib import Path
+    Path(sys.argv[5]).parent.mkdir(exist_ok=True); Path(sys.argv[5]).write_bytes(b"voices")
+    n = int(sys.argv[1]) or 2
+    say(position=20.0); say(turns=[[i * 5.0, i * 5 + 5.0, i % n + 1] for i in range(8)]); say(finished=True); sys.exit()
+start = float(sys.argv[1])
 say(duration=40.0)
 for i in range(int(start) // 10, 4):
-    say(position=(i + 1) * 10.0, lines=[[i * 10.0, i * 10 + 9.0, f"Line {i} about Mirra the ferrywoman."]])
+    say(position=(i + 1) * 10.0, lines=[[i * 10.0, i * 10 + 9.0, f"Line {i} about Mirra the ferrywoman.", [i * 10.0 + k for k in (0, 1, 2, 6, 7, 8)]]])
     time.sleep(float(sys.argv[2]))
     if sys.argv[3] == "crash" and i == 1: sys.exit(3)
 say(finished=True)
@@ -35,8 +41,9 @@ def app(tmp_path, monkeypatch):
     monkeypatch.setattr(install, "ready", lambda folder: True)
     fake = {"delay": 0, "mode": "ok"}
 
-    def spawn(self, kind, path, model, position):
-        self.process = subprocess.Popen([sys.executable, "-c", FAKE, str(position), str(fake["delay"]), fake["mode"]],
+    def spawn(self, kind, path, model, position, people=None):
+        cache, position = (str(position), people) if kind == "speakers" else ("", position)
+        self.process = subprocess.Popen([sys.executable, "-c", FAKE, str(position), str(fake["delay"]), fake["mode"], kind, cache],
                                         stdout=subprocess.PIPE, text=True)
         return self.process
     monkeypatch.setattr(recordings.Transcriber, "_spawn", spawn)
@@ -178,15 +185,15 @@ def test_recording_to_searchable_transcript(web, app):
     upload(web, "../../night <b>.m4a", session=str(sid))
     wait(web, 1, "done")
     page = web.get("/c/1/recordings/1").text
-    assert "Line 3 about Mirra" in page and "<b>" not in page
+    assert "Line 3 about" in page and "Mirra the ferrywoman." in page and "<b>" not in page
     assert "night" in web.get(f"/c/1/session/{sid}").text
     assert web.post("/c/1/recordings/1/fix", data={"heard": "mirra", "correct": r"Mira \1"}).status_code == 302
-    assert r"Line 0 about Mira \1 the" in recordings.as_text(v, 1)
+    assert r"Mira \1 the ferrywoman" in recordings.as_text(v, 1)
     assert not v.search_canon(1, "ferrywoman")                      # talk is not canon
     hit = v.search_canon(1, "ferrywoman", recordings=True)[0]
     assert 'id=found' in web.get(f"/c/1/recordings/1?q=ferrywoman&at={hit['loc']}").text
     assert "Session recordings" in web.get("/c/1/search?q=ferrywoman").text
-    assert web.get("/c/1/recordings/1/text").text.startswith("[0:00:00] Line 0")
+    assert web.get("/c/1/recordings/1/text").text.startswith("[0:00:00] Speaker 1: Line 0")
     part = web.get("/c/1/recordings/1/audio", headers={"Range": "bytes=1-2"})
     assert part.status_code == 206 and part.data == b"ou" and part.mimetype.startswith(("audio/", "video/"))
     web.post("/c/1/recordings/1/note")
@@ -196,6 +203,74 @@ def test_recording_to_searchable_transcript(web, app):
     web.post("/c/1/recordings/1/delete")
     assert not v.search_canon(1, "ferrywoman", recordings=True)
     assert not v.all("SELECT * FROM transcript_lines")
+
+
+def test_speakers_named_corrected_and_found_again(web, app):
+    v = app.vault
+    upload(web, people="2")
+    wait(web, 1, "done")
+    assert [(l["speaker"], l["text"]) for l in recordings.lines(v, 1)][:3] == [
+        (1, "Line 0 about"), (2, "Mirra the ferrywoman."), (1, "Line 1 about")]
+    voices = v.folder.parent / "voices"
+    assert len(list(voices.iterdir())) == 1
+    web.post("/c/1/recordings/1/speakers", data={"name_1": " Dana  <b>", "name_2": "Sam", "name_9": "Nobody"})
+    assert [s["name"] for s in recordings.speakers(v, 1)] == ["Dana <b>", "Sam"]
+    assert "Dana &lt;b&gt;" in web.get("/c/1/recordings/1").text
+    assert "Sam: Mirra the ferrywoman." in web.get("/c/1/recordings/1/text").text
+    assert v.search_canon(1, "Sam ferrywoman", recordings=True)
+    line = recordings.lines(v, 1)[0]["id"]
+    assert web.post("/c/1/recordings/1/line", data={"line": line, "speaker": "2"}).status_code == 302
+    assert recordings.lines(v, 1)[0]["speaker"] == 2
+    assert web.post("/c/1/recordings/1/line", data={"line": line, "speaker": "7"}).status_code == 400
+    before = " ".join(l["text"] for l in recordings.lines(v, 1))
+    web.post("/c/1/recordings/1/find-speakers", data={"people": "3"})
+    wait(web, 1, "done")
+    names = [s["name"] for s in recordings.speakers(v, 1)]
+    assert len(names) == 3 and sorted(names) == ["", "Dana <b>", "Sam"]     # names follow their talk
+    assert " ".join(l["text"] for l in recordings.lines(v, 1)) == before
+    for bad in ("0", "21", "x", "-1"):
+        assert web.post("/c/1/recordings/1/find-speakers", data={"people": bad}).status_code == 400
+    z = io.BytesIO(web.get("/c/1/download").data)
+    assert b"voices" not in b"".join(n.encode() for n in zipfile.ZipFile(z).namelist())
+    z.seek(0)
+    web.post("/campaigns/import", data={"file": (z, "c.zip")})
+    assert recordings.as_text(v, 2) == recordings.as_text(v, 1)
+    web.post("/c/1/recordings/1/delete-audio")
+    assert not list(voices.iterdir())
+    assert web.post("/c/1/recordings/1/find-speakers", data={}).status_code == 400
+
+
+def test_one_person_needs_no_labels(web, app):
+    upload(web, people="1")
+    wait(web, 1, "done")
+    assert all(l["speaker"] is None for l in recordings.lines(app.vault, 1))
+
+
+def test_old_or_corrected_lines_are_labelled_whole(vault):
+    cid = vault.save_campaign({"name": "A"})
+    rid = finished_recording(vault, cid)
+    with vault.db:
+        recordings.apply_speakers(vault, rid, [[0, 2, 1], [2, 8, 2], [50, 60, 3]])
+        assert [(l["speaker"], l["text"]) for l in recordings.lines(vault, rid)] == [(2, "the zircon key")]
+        recordings.apply_speakers(vault, rid, [])
+    assert len(recordings.lines(vault, rid)) == 1
+
+
+def test_voices_are_grouped(monkeypatch):
+    np = pytest.importorskip("numpy")
+    pytest.importorskip("sherpa_onnx")
+    pytest.importorskip("av")
+    from transcriber.speakers import group
+    rng = np.random.default_rng(0)
+    centres = rng.normal(size=(5, 192))
+    truth = rng.choice(5, 4000, p=[.4, .25, .15, .12, .08])
+    voices = centres[truth] + rng.normal(size=(4000, 192)) * 1.2
+    for people in (5, None):
+        label = group(voices, rng.uniform(.5, 8, 4000), people)
+        best = sum(np.bincount(truth[label == k]).max() for k in np.unique(label))
+        assert len(np.unique(label)) == 5 and best / 4000 > 0.98
+    assert set(group(voices[:3], [1, 1, 1], 8)) <= {0, 1, 2}
+    assert list(group(voices[:1], [1], None)) == [0]
 
 
 def test_html_disguised_as_audio_is_not_served_as_a_page(web):
@@ -220,10 +295,12 @@ def test_pause_continue_and_crash_lose_nothing(web, app):
         assert "code 3" in row["message"]
         web.post("/c/1/recordings/1/resume")
         wait(web, 1, "done")
-    assert [l["text"][:6] for l in recordings.lines(app.vault, 1)] == [f"Line {i}" for i in range(4)]
+    assert recordings.as_text(app.vault, 1).count("Line ") == 4
+    said = " ".join(l["text"] for l in recordings.lines(app.vault, 1))
+    assert said == " ".join(f"Line {i} about Mirra the ferrywoman." for i in range(4))
     web.post("/c/1/recordings/1/restart")
     wait(web, 1, "done")
-    assert len(recordings.lines(app.vault, 1)) == 4
+    assert len(recordings.lines(app.vault, 1)) == 8
 
 
 def test_recordings_stay_in_their_campaign(web, app):

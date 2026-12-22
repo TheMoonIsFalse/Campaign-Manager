@@ -61,18 +61,26 @@ To run the extractor on its own: `./campaign-tools extractor`. From the command 
 
 > **Privacy:** ask everyone at the table before recording. Audio and transcripts stay on this computer, unencrypted.
 
-1. Open **Recordings** and press **Download and set up**. This is a 540 MB download, done once.
-2. Add your audio file and pick its session. MP3, M4A, WAV, OGG, FLAC and most others work.
-3. Leave the app open. You can pause, close it, and carry on later without losing anything.
+1. Open **Recordings** and press **Download and set up**. This is a 580 MB download, done once.
+2. Add your audio file, pick its session, and type how many people talk (you included). MP3, M4A, WAV, OGG, FLAC and most others work.
+3. When it is done, open the recording and name each speaker. Press a time to hear that voice.
+4. Leave the app open while it works. You can pause, close it, and carry on later without losing anything.
 
-- It needs about 1 GB of free memory while working. In testing on 4 processor cores, one hour of audio took about 6 minutes.
+- It needs about 1 GB of free memory while working. In testing on 4 processor cores, one hour of audio took about 13 minutes:
+  9 for the text and 4 for the speakers.
 - Names are often misheard. **Fix a misheard name everywhere** corrects one across the whole transcript.
-- It does not say who is speaking.
+- Speaker labels are a good first draft, not proof. Short replies, similar voices and people talking at once cause mistakes.
+  Press **Change** beside a line to correct it.
+- Typing the right number of people helps a lot. **Wrong number of people?** tries another number in seconds and keeps your names.
+- To tell voices apart, the app stores a description of each voice in `~/CampaignTools/voices`. It is never backed up
+  or matched against other recordings, and is deleted with the audio.
 - Transcripts have their own group in search and are never mixed into your campaign notes unless you press **Save as a note**.
 - To remove the speech model, close the app and delete `~/CampaignTools/speech`.
 
 Speech model: [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) by NVIDIA, CC BY 4.0, converted by
-[sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), Apache 2.0. Neither is included in this repository.
+[sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), Apache 2.0. Speaker labels:
+[pyannote segmentation 3.0](https://huggingface.co/pyannote/segmentation-3.0) by CNRS, MIT, and CAM++ from
+[3D-Speaker](https://github.com/modelscope/3D-Speaker), Apache 2.0. None of these are included in this repository.
 
 ## Badly made PDFs
 
@@ -91,7 +99,8 @@ Everything is in `~/CampaignTools` (change it with `--home` or `CAMPAIGN_TOOLS_H
 | Folder | Contents |
 |---|---|
 | `vault/` | database, attachments, session audio, exported documents, reference packages |
-| `speech/` | the optional speech model. Not in backups; download it again |
+| `voices/` | voice descriptions for speaker labels. Not in backups |
+| `speech/` | the optional speech models. Not in backups; download it again |
 | `extractor/` | uploaded PDFs, extracted packages, one log per PDF. **Not in backups**; books added to the library are |
 | `backups/` | backup zips |
 | `logs/app.log` | problems |

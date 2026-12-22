@@ -24,6 +24,15 @@ document.addEventListener("click", e => {
   if (e.target.dataset.seek && player) { player.currentTime = +e.target.dataset.seek; player.play(); }
 });
 
+document.addEventListener("click", e => {
+  const form = document.getElementById("wrong");
+  if (!e.target.dataset.line || !form) return;
+  form.line.value = e.target.dataset.line;
+  form.hidden = false;
+  e.target.closest("p").after(form);
+  form.speaker.focus();
+});
+
 const drop = document.getElementById("drop");
 if (drop) {
   const input = drop.querySelector("input"), chosen = document.getElementById("chosen");
@@ -79,7 +88,7 @@ if (recs) {
       if (box) box.textContent = s.installing;
       for (const r of s.rows) {
         const tr = recs.querySelector(`tr[data-id="${r.id}"]`);
-        if (!tr || tr.dataset.state !== r.state) { location.reload(); return; }
+        if (!tr || tr.dataset.state !== r.state || tr.dataset.step !== r.step) { location.reload(); return; }
         if (r.state !== "done") tr.querySelector(".progress").textContent = r.text;
       }
       if (!s.installing && !s.rows.some(r => r.state === "waiting" || r.state === "working")) return;

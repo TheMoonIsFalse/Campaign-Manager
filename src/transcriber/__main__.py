@@ -28,7 +28,11 @@ def main() -> int:
             os.nice(10)         # stay out of the way of whatever else the computer is doing
             from .engine import AudioError, transcribe
             try:
-                transcribe(Path(sys.argv[2]), Path(sys.argv[3]), float(sys.argv[4]), say)
+                if sys.argv[1] == "speakers":
+                    from .speakers import find
+                    find(Path(sys.argv[2]), Path(sys.argv[3]), Path(sys.argv[4]), int(sys.argv[5]) or None, say)
+                else:
+                    transcribe(Path(sys.argv[2]), Path(sys.argv[3]), float(sys.argv[4]), say)
             except AudioError as e:
                 say(error=str(e))
                 return 1

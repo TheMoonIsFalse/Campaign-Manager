@@ -58,7 +58,7 @@ def louder(block):
 
 
 def transcribe(path: Path, model: Path, start: float, say) -> None:
-    """Call say(duration=), then say(position=, lines=[[start, end, text], ...]) as work completes.
+    """Call say(duration=), then say(position=, lines=[[start, end, text, word times], ...]) as work completes.
     Everything before `position` is finished, so passing it back as `start` resumes the job."""
     blocks = decode(path)
     say(duration=next(blocks))
@@ -98,7 +98,8 @@ def transcribe(path: Path, model: Path, start: float, say) -> None:
             recognizer.decode_stream(s)
             text = s.result.text.strip()
             if text:
-                lines.append([round(begin / RATE, 2), round(end / RATE, 2), text])
+                times = [round(begin / RATE + t, 2) for w, t in zip(s.result.tokens, s.result.timestamps) if w[:1] in " \u2581"]
+                lines.append([round(begin / RATE, 2), round(end / RATE, 2), text, times])
             last_end = end
         return lines
 

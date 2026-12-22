@@ -297,10 +297,34 @@ def create_app(home: Path) -> Flask:
 
     @app.get("/c/<int:cid>/recordings/status")
     def recording_status(cid):
-        rows = [{k: r[k] for k in ("id", "state", "message")} |
+        rows = [{k: r[k] for k in ("id", "state", "message", "step")} |
                 {"text": f"{recordings.clock(r['position'])} of {recordings.clock(r['duration'])}" if r["duration"]
                  else recordings.clock(r["position"])} for r in recordings.listing(v, cid)]
         return {"installing": talk.install_status, "ready": talk.ready, "rows": rows}
+
+    def people_field():
+        text = request.form.get("people", "").strip()
+        if text and not text.isdecimal():
+            raise VaultError("Type the number of people as a number, or leave it empty.")
+        return recordings.check_people(int(text) if text else None)
+
+    @app.post("/c/<int:cid>/recordings/<int:rid>/find-speakers")
+    def recording_find_speakers(cid, rid):
+        recordings.find_speakers(v, cid, rid, people_field())
+        talk.wake.set()
+        return redirect(url_for("recording_list", cid=cid))
+
+    @app.post("/c/<int:cid>/recordings/<int:rid>/speakers")
+    def recording_speakers(cid, rid):
+        recordings.name_speakers(v, cid, rid, {int(k[5:]): t for k, t in request.form.items() if re.fullmatch(r"name_\d{1,3}", k)})
+        flash("Names saved.", "ok")
+        return redirect(url_for("recording_view", cid=cid, rid=rid))
+
+    @app.post("/c/<int:cid>/recordings/<int:rid>/line")
+    def recording_line(cid, rid):
+        line = request.form.get("line", 0, int)
+        recordings.set_line_speaker(v, cid, rid, line, request.form.get("speaker", 0, int))
+        return redirect(url_for("recording_view", cid=cid, rid=rid, at=line) + "#found")
 
     @app.post("/c/<int:cid>/recordings")
     def add_recording(cid):
@@ -311,6 +335,7 @@ def create_app(home: Path) -> Flask:
         with v.lock:
             v.campaign(cid)
             recordings.check_session(v, cid, sid)
+        people = people_field()
         sources = [(f.filename, f.save) for f in files]
         if typed:
             src = Path(typed).expanduser()
@@ -325,7 +350,7 @@ def create_app(home: Path) -> Flask:
             try:
                 save(path)
                 with v.lock:
-                    recordings.add(v, cid, name, stored, sid)
+                    recordings.add(v, cid, name, stored, sid, people=people)
             except BaseException:
                 path.unlink(missing_ok=True)
                 raise
@@ -345,7 +370,10 @@ def create_app(home: Path) -> Flask:
         page = max(request.args.get("p", 1, int), 1)
         if at := request.args.get("at", type=int):
             page = next((n for n, l in enumerate(rows) if l["id"] == at), 0) // per + 1
-        return render_template("recording.html", r=r, lines=rows[(page - 1) * per:page * per], page=page, at=at, q=q,
+        who = recordings.speakers(v, rid)
+        known = v.all("SELECT DISTINCT s.name FROM transcript_speakers s JOIN recordings r ON r.id=s.recording_id "
+                      "WHERE r.campaign_id=? ORDER BY s.name", cid)
+        return render_template("recording.html", people=who, labels={p["number"]: p["label"] for p in who}, known=known, r=r, lines=rows[(page - 1) * per:page * per], page=page, at=at, q=q,
                                last=max(1, -(-len(rows) // per)), sessions=v.records(cid, "session"),
                                has_audio=recordings.audio_path(v, r).is_file())
 

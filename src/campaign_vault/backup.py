@@ -24,7 +24,7 @@ from .store import FILE_DIRS, Vault, now
 FORMAT = "campaign-vault-backup"
 CAMPAIGN_FORMAT = "campaign-vault-campaign"
 COUNTED = ["campaigns", *[k.table for k in KINDS.values()], "links", "attachments", "export_packets",
-           "reference_sources", "reference_chunks", "recordings", "transcript_lines"]
+           "reference_sources", "reference_chunks", "recordings", "transcript_lines", "transcript_speakers"]
 
 
 def counts(db) -> dict:
@@ -170,7 +170,8 @@ def campaign_data(v: Vault, cid: int) -> dict:
                   for l in v.all("SELECT * FROM links WHERE campaign_id=?", cid)],
         "attachments": [{a: x[a] for a in ("filename", "stored_name", "note")} for x in v.attachments(cid)],
         "recordings": [{**{a: r[a] for a in ("filename", "session_id", "duration", "created_at")},
-                        "lines": [[l["start"], l["end"], l["text"]] for l in recordings.lines(v, r["id"])]}
+                        "lines": [[l["start"], l["end"], l["text"], l["speaker"]] for l in recordings.lines(v, r["id"])],
+                        "speakers": {str(s["number"]): s["name"] for s in recordings.speakers(v, r["id"]) if s["name"]}}
                        for r in recordings.listing(v, cid)],
     }
 
@@ -245,8 +246,10 @@ def import_campaign(v: Vault, path: Path) -> int:
                 rid = recordings.add(v, cid, r["filename"], recordings.new_name(),
                                      ids["session", r["session_id"]] if r["session_id"] is not None else None, "done", r["duration"])
                 with v.db:
-                    v.db.executemany("INSERT INTO transcript_lines(recording_id,start,end,text) VALUES (?,?,?,?)",
-                                     [(rid, a, b, str(t)) for a, b, t in r["lines"]])
+                    v.db.executemany("INSERT INTO transcript_lines(recording_id,start,end,text,speaker) VALUES (?,?,?,?,?)",
+                                     [(rid, a, b, str(t), who[0] if who else None) for a, b, t, *who in r["lines"]])
+                    v.db.executemany("INSERT INTO transcript_speakers VALUES (?,?,?)",
+                                     [(rid, int(n), str(name)) for n, name in r.get("speakers", {}).items()])
                     recordings.index(v, rid)
             return cid
         except BaseException as e:

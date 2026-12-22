@@ -101,6 +101,14 @@ CREATE VIRTUAL TABLE canon_fts USING fts5(name, body, kind UNINDEXED, record_id 
   campaign_id UNINDEXED, loc UNINDEXED, tokenize="unicode61 remove_diacritics 2");
 CREATE TABLE reindex_needed (x);""",
     ]),
+    # 3: who is speaking in a recording. `times` is when each word of the line starts (JSON);
+    # `step` is what the job is doing: text, then speakers
+    """ALTER TABLE recordings ADD COLUMN people INTEGER;
+ALTER TABLE recordings ADD COLUMN step TEXT NOT NULL DEFAULT 'text';
+ALTER TABLE transcript_lines ADD COLUMN speaker INTEGER;
+ALTER TABLE transcript_lines ADD COLUMN times TEXT NOT NULL DEFAULT '';
+CREATE TABLE transcript_speakers (recording_id INTEGER NOT NULL REFERENCES recordings(id) ON DELETE CASCADE,
+  number INTEGER NOT NULL, name TEXT NOT NULL, PRIMARY KEY (recording_id, number)) WITHOUT ROWID;""",
 ]
 
 
