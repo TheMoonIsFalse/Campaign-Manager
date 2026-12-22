@@ -22,6 +22,19 @@ confirmed to match it.
 | Optional AI helper for notes | Not started | |
 | Larger tool launcher | Not started (later milestone) | |
 
+## Waiting
+
+Discussed but not built. Remove an item once it is done and in the table above.
+
+| Item | Waiting for |
+|---|---|
+| Windows and Mac support | Deliberately postponed until the software is otherwise complete. Known Linux-only parts: `fcntl` lock in `src/localweb`, `SIGALRM` page time limit in `src/pdf_extractor/extract.py`, `os.nice` in `src/transcriber`, `xdg-open`, and the shell start scripts |
+| First run on the owner's Linux computer, including a real session recording | Access to that computer |
+| Compare with the old app and move its data over | The old files; steps below |
+| Speaker labels in transcripts | Suggested as the next feature; not yet decided |
+| Optional AI helper for notes | Later; must stay optional and removable |
+| Larger tool launcher | Later milestone |
+
 ## When the old files turn up
 
 1. Copy the old folders before opening them with anything. This app refuses to open a database it did not create.
