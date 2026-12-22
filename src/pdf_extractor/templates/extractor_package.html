@@ -17,7 +17,7 @@
 <h2>Chunks</h2>
 <p>{% if only %}<a href="?">Show all</a>{% else %}<a href="?show=problems">Show only OCR and questionable chunks</a>{% endif %}</p>
 {% for c in chunks %}<article class="card"><p class="muted">{{ c.chunk_id }}{% if c.page_start %}, page {{ c.page_start }}{% if c.page_end != c.page_start %}&ndash;{{ c.page_end }}{% endif %}{% endif %}{% if c.section %}, {{ c.section }}{% endif %}
-{% if c.quality in ('low','ocr') %}<span class="badge warn">{{ 'Read with OCR' if c.quality == 'ocr' else 'Questionable' }}</span>{% endif %}</p><pre class="text">{{ c.text }}</pre></article>
+{% if c.quality in ('low','ocr','partial') %}<span class="badge warn">{{ {'ocr': 'Read with OCR', 'partial': 'Some text skipped'}.get(c.quality, 'Questionable') }}</span>{% endif %}</p><pre class="text">{{ c.text }}</pre></article>
 {% else %}<p class="muted">No chunks to show.</p>{% endfor %}
 {% if last > 1 %}<p>{% if page > 1 %}<a href="?p={{ page-1 }}{{ '&show=problems' if only }}">Previous</a>{% endif %} Page {{ page }} of {{ last }} {% if page < last %}<a href="?p={{ page+1 }}{{ '&show=problems' if only }}">Next</a>{% endif %}</p>{% endif %}
 {% endblock %}

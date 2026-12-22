@@ -45,6 +45,7 @@ def main(argv=None) -> int:
     ex.add_argument("pdfs", nargs="+", type=Path)
     ex.add_argument("-o", "--out", type=Path, required=True)
     ex.add_argument("--no-ocr", action="store_true")
+    ex.add_argument("--keep-unreadable", action="store_true", help="keep garbled text instead of skipping it")
     ex.add_argument("--language", default="eng")
     ex.add_argument("--license-status", choices=LICENSE_STATUSES, default="Unknown")
     ex.add_argument("--chunk-size", type=int, default=DEFAULT_SIZE)
@@ -69,7 +70,7 @@ def main(argv=None) -> int:
             print(e, file=sys.stderr)
             return 1
     if args.cmd == "extract":
-        opts = Options(ocr=not args.no_ocr, language=args.language, source_status=args.license_status,
+        opts = Options(ocr=not args.no_ocr, skip_unreadable=not args.keep_unreadable, language=args.language, source_status=args.license_status,
                        chunk_size=args.chunk_size, overlap=args.overlap)
         failed = 0
         for pdf in args.pdfs:

@@ -11,6 +11,7 @@ confirmed to match it.
 | Bad package changes nothing; duplicate rules | Done | `test_invalid_package_changes_nothing`, `test_duplicate_policies` |
 | Batch survives bad files and crashes | Done | `test_batch_survives_bad_file_and_crash_and_keeps_working`, `test_killed_worker_and_cancel` |
 | Two columns, stat blocks, page tracing | Done on generated PDFs; **not tried on real rulebooks** | `test_columns_and_stat_block` |
+| Badly made PDFs: skip what cannot be read | Done; also run against Mozilla's pdf.js test collection | `tests/test_messy_pdfs.py` |
 | Works fully without AI | Done; no AI code exists | `test_no_ai_or_outside_network_code` |
 | DM packet, player-safe recap | Done | `test_player_documents_never_leak`, `test_dm_documents` |
 | Backup and restore | Done; tested to a new folder, **not a second computer** | `test_backup_restores_everything_elsewhere` |

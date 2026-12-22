@@ -18,7 +18,8 @@
     <label>Chunk size (characters)<input name="chunk_size" type="number" min="200" max="20000" value="{{ size }}"></label>
     <label>Chunk overlap (characters)<input name="overlap" type="number" min="0" value="{{ overlap }}"></label>
     <label>OCR language<input name="language" value="eng"></label>
-    <label class="check"><input type="checkbox" name="ocr" checked> Use OCR on pages without text</label>
+    <label class="check"><input type="checkbox" name="ocr" checked> Use OCR on pages without readable text</label>
+    <label class="check"><input type="checkbox" name="skip_unreadable" checked> Skip letters and lines that cannot be read</label>
   </div></details>
   <button class="primary">Start extracting</button>
 </form>

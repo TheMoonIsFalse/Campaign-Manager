@@ -31,6 +31,7 @@ class Options:
     license_notes: str = ""
     tags: str = ""
     ocr: bool = True
+    skip_unreadable: bool = True
     language: str = "eng"
     chunk_size: int = DEFAULT_SIZE
     overlap: int = DEFAULT_OVERLAP
@@ -77,7 +78,7 @@ def build_package(pdf: Path, out_dir: Path, opts: Options, original_name: str | 
         with open(pdf, "rb") as f:
             digest = hashlib.file_digest(f, "sha256").hexdigest() if hasattr(hashlib, "file_digest") \
                 else hashlib.sha256(f.read()).hexdigest()
-        pages, pdf_meta, notes = read_pdf(pdf, opts.ocr, opts.language, progress)
+        pages, pdf_meta, notes = read_pdf(pdf, opts.ocr, opts.language, progress, opts.skip_unreadable)
         if not any(p.text.strip() for p in pages):
             raise ExtractError(" ".join(["No readable text was found in this PDF.", *notes]))
 
@@ -112,6 +113,8 @@ def build_package(pdf: Path, out_dir: Path, opts: Options, original_name: str | 
             "ocr_used": bool(ocr_pages),
             "ocr_pages": ocr_pages,
             "problem_pages": problem,
+            "skipped_characters": sum(p.skipped_characters for p in pages),
+            "skipped_lines": sum(p.skipped_lines for p in pages),
             "chunk_size": opts.chunk_size,
             "chunk_overlap": opts.overlap,
             "elapsed_seconds": round(time.monotonic() - started, 1),
@@ -203,6 +206,7 @@ def _report(m, warnings, pages) -> str:
         f"- Chunks: {m['chunk_count']}",
         f"- Pages read with OCR: {listing(m.get('ocr_pages') or [])}",
         f"- Pages with problems: {listing(m.get('problem_pages') or [])}",
+        f"- Unreadable text skipped: {m.get('skipped_characters', 0)} characters, {m.get('skipped_lines', 0)} lines",
         f"- Pages with no text: {listing([p['page'] for p in pages if not p['text'].strip()])}",
         f"- Processing time: {m.get('elapsed_seconds')} seconds", "",
         "## Warnings", "",

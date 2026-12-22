@@ -3,7 +3,7 @@ from __future__ import annotations
 
 DEFAULT_SIZE = 1400
 DEFAULT_OVERLAP = 150
-QUALITY_RANK = {"good": 0, "ocr": 1, "low": 2}
+QUALITY_RANK = {"good": 0, "partial": 1, "ocr": 2, "low": 3}
 
 
 def make_chunks(pages: list[dict], size=DEFAULT_SIZE, overlap=DEFAULT_OVERLAP) -> list[dict]:
@@ -30,7 +30,7 @@ def make_chunks(pages: list[dict], size=DEFAULT_SIZE, overlap=DEFAULT_OVERLAP) -
                 "section": section,
                 "tags": [],
                 "text": "\n".join(t for _, t, _ in buf),
-                "quality": max((q for _, _, q in buf), key=lambda q: QUALITY_RANK.get(q, 2)),
+                "quality": max((q for _, _, q in buf), key=lambda q: QUALITY_RANK.get(q, 3)),
             })
         tail: list = []
         if carry and overlap:

@@ -53,6 +53,16 @@ To run the extractor on its own: `./campaign-tools extractor`. From the command 
 
 **Importing a book twice:** by default the second copy is skipped. You can choose to replace the old one or keep both.
 
+## Badly made PDFs
+
+Some PDFs look fine on screen but store letters wrongly. Each page is tried three ways: the layout reader, a simpler
+reader, then OCR. Anything still unreadable is skipped, and the rest of the book carries on.
+
+- A letter lost inside a word or number shows as `[?]`, so a wrong number never looks right. Check it against the PDF.
+- Lines and pages that are only gibberish are left out. The extraction report says how many, and on which pages.
+- Installing `tesseract-ocr` makes the biggest difference: it can often read pages nothing else can.
+- To keep the gibberish instead, untick "Skip letters and lines that cannot be read" under More details and options.
+
 ## Where things are kept
 
 Everything is in `~/CampaignTools` (change it with `--home` or `CAMPAIGN_TOOLS_HOME`):

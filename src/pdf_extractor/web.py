@@ -51,6 +51,7 @@ def make_blueprint(jobs: JobQueue, base="extractor_base.html", library_endpoint=
                            publisher=f.get("publisher", ""), tags=f.get("tags", ""),
                            source_status=f.get("source_status", "Unknown"),
                            license_notes=f.get("license_notes", ""), ocr="ocr" in f,
+                           skip_unreadable="skip_unreadable" in f,
                            language=f.get("language", "eng").strip() or "eng",
                            chunk_size=int(f.get("chunk_size") or DEFAULT_SIZE),
                            overlap=int(f.get("overlap") or DEFAULT_OVERLAP))
@@ -99,7 +100,7 @@ def make_blueprint(jobs: JobQueue, base="extractor_base.html", library_endpoint=
         pkg = load(package_dir(name), name)
         report = pkg.files["report"].read_text("utf-8", errors="replace") if "report" in pkg.files else ""
         only = request.args.get("show") == "problems"
-        chunks = [c for c in pkg.chunks if not only or c["quality"] in ("low", "ocr")]
+        chunks = [c for c in pkg.chunks if not only or c["quality"] in ("low", "ocr", "partial")]
         page = max(request.args.get("p", 1, int), 1)
         return render_template("extractor_package.html", name=name, pkg=pkg, report=report, only=only,
                                chunks=chunks[(page - 1) * 25:page * 25], page=page,
