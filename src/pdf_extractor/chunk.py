@@ -14,6 +14,8 @@ def make_chunks(pages: list[dict], size=DEFAULT_SIZE, overlap=DEFAULT_OVERLAP) -
     chunks: list[dict] = []
     buf: list[tuple[int | None, str, str]] = []     # (page, line, quality)
     section = None
+    trail: list[tuple[float, str]] = []     # open headings, largest first
+    after_heading = False
     fresh = False       # does buf hold anything beyond carried-over overlap?
 
     def length(items):
@@ -41,7 +43,9 @@ def make_chunks(pages: list[dict], size=DEFAULT_SIZE, overlap=DEFAULT_OVERLAP) -
         buf, fresh = tail, False
 
     for page in pages:
-        headings = set(page.get("headings") or [])
+        names = page.get("headings") or []
+        sizes = page.get("heading_sizes") or []
+        headings = dict(zip(names, sizes if len(sizes) == len(names) else [0] * len(names)))
         quality = page.get("quality") or "good"
         for line in page["text"].split("\n"):
             line = line.rstrip()
@@ -51,7 +55,15 @@ def make_chunks(pages: list[dict], size=DEFAULT_SIZE, overlap=DEFAULT_OVERLAP) -
                 # Consecutive heading lines (a wrapped title) stay together.
                 if any(t not in headings for _, t, _ in buf):
                     flush(carry=False)
-                section = line.strip()
+                name, size_ = " ".join(line.split()), headings[line]
+                if after_heading and trail and abs(trail[-1][0] - size_) < 0.3:
+                    above = trail.pop()[1]                  # a title that wrapped, or was printed twice
+                    name = name if above == name else f"{above} {name}"
+                while trail and trail[-1][0] < size_ + 0.3:
+                    trail.pop()
+                trail.append((size_, name))
+                section = " > ".join(t for _, t in trail[-2:])      # 'Aboleth > Actions'
+            after_heading = line in headings
             for piece in _pieces(line, size):
                 if fresh and length(buf) + len(piece) > size:
                     flush(carry=True)

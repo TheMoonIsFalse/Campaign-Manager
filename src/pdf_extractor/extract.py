@@ -40,6 +40,7 @@ class Page:
     method: str = "text"    # text | basic | ocr | none
     quality: str = "good"   # good | partial | ocr | low | empty
     headings: list[str] = field(default_factory=list)
+    heading_sizes: list[float] = field(default_factory=list)
     removed: list[str] = field(default_factory=list)
     skipped_characters: int = 0
     skipped_lines: int = 0
@@ -263,6 +264,8 @@ def is_scrambled(text: str) -> bool:
 def clean_line(text: str) -> tuple[str | None, int]:
     """Return (text, number of characters skipped); the text is None if the line is hopeless.
     A gap inside a word is marked, because 'AC 1[?]' is honest and 'AC 1' would be wrong."""
+    text = re.sub("\u00ad\\s*$", "-", text)                    # a soft hyphen that split a word
+    text = re.sub("[-\u00ad]*[\u2010\u2011][-\u00ad\u2010\u2011]*|-\u00ad[-\u00ad]*", "-", text)    # stacked hyphens
     text = INVISIBLE.sub("", text.replace("\u00a0", " "))
     text = re.sub("[\ufb00-\ufb06]", lambda m: unicodedata.normalize("NFKC", m.group()), text)
     bad = re.findall(BAD, text)
@@ -335,10 +338,14 @@ def _ocr(path: Path, index: int, language: str) -> str:
 # ------------------------------------------------------------------ reading order
 def _page_lines(src) -> tuple[list[Line], bool]:
     chars = src.chars
+    _use_baselines(chars)
     sideways = sum(1 for c in chars if not c["upright"])
     if sideways and sideways < len(chars) / 2:      # chapter tabs and credits printed up the page edge
         src = src.filter(lambda o: o["object_type"] != "char" or o["upright"])
-    words = [w for w in src.dedupe_chars().extract_words(x_tolerance_ratio=0.15, keep_blank_chars=False)
+    doubles = _doubled(src.chars)
+    if doubles:
+        src = src.filter(lambda o: id(o) not in doubles)
+    words = [w for w in src.extract_words(x_tolerance_ratio=0.15, keep_blank_chars=False)
              if w["x1"] > src.bbox[0] and w["x0"] < src.bbox[2] and w["bottom"] > src.bbox[1] and w["top"] < src.bbox[3]
              and w["bottom"] > w["top"]]
     has_art = bool(src.images) or len(src.curves) + len(src.rects) > 20
@@ -363,6 +370,35 @@ def _page_lines(src) -> tuple[list[Line], bool]:
             if r:
                 right.append(_line(r))
     return out + left + right, has_art
+
+
+def _use_baselines(chars) -> None:
+    """Place letters by the line they sit on, not by the font's stated height. Some fonts
+    state it wrongly (the official SRD 5.2.1 is one), which would put body text two lines
+    below the bold words beside it and shuffle their letters together."""
+    for c in chars:
+        m = c["matrix"]
+        if c["upright"] and m[3] > 0 and abs(m[1]) < 1e-3 and abs(m[2]) < 1e-3:
+            bottom = c["bottom"] + (c["y0"] - m[5]) + 0.22 * c["size"]
+            shift = bottom - c["bottom"]
+            for k in ("top", "bottom", "doctop"):
+                c[k] += shift
+
+
+def _doubled(chars) -> set[int]:
+    """Letters printed twice in almost the same spot to look bold. (pdfplumber's own
+    dedupe_chars takes seconds per page on dense books; this looks only at neighbours.)"""
+    seen, extra = {}, set()
+    for c in chars:
+        x, y = c["x0"], c["top"]
+        col, row = int(x), int(y)
+        near = (o for i in (-1, 0, 1) for j in (-1, 0, 1)
+                for o in seen.get((c["text"], col + i, row + j), ()))
+        if any(abs(o[0] - x) <= 1 and abs(o[1] - y) <= 1 and abs(o[2] - c["size"]) < 0.5 for o in near):
+            extra.add(id(c))
+        else:
+            seen.setdefault((c["text"], col, row), []).append((x, y, c["size"]))
+    return extra
 
 
 def _rows(words):
@@ -473,6 +509,7 @@ def _finish_text(pages, page_lines):
             heading = l.size >= body * 1.18 and len(l.text) <= 90 and re.search(r"[^\W\d_]{2}", l.text)
             if heading:
                 page.headings.append(l.text)
+                page.heading_sizes.append(round(l.size, 1))
             if texts and re.search(r"[^\W\d_]-$", texts[-1]) and re.match(r"[a-z]", l.text):
                 first, _, rest = l.text.partition(" ")
                 texts[-1] = texts[-1][:-1] + first

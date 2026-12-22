@@ -89,6 +89,7 @@ Install as above, open Backups, and choose the zip under "Restore from a file". 
 
 ## Known limits
 
+- The heading shown above a search result is worked out from text size and is occasionally wrong. The page number is reliable.
 - Two-column pages are read in order. Three columns, sidebars and complex tables may come out jumbled; check the preview.
 - Uploads are limited to 2 GB. For larger backups use the `restore` command.
 - One user on one computer. It is not built to be put on a network.

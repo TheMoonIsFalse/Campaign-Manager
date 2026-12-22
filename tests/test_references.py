@@ -111,6 +111,14 @@ def test_zip_import_and_unsafe_zips(vault, tmp_path):
     assert rows(vault) == before and not (tmp_path / "evil.txt").exists()
 
 
+def test_exact_name_ranks_first(vault, tmp_path):
+    add(vault, make_package(tmp_path / "p", {}, [
+        {"section": "Necklace of Fireballs", "text": "fireball " * 9}, {"section": "Wizard", "text": "fireball list"},
+        {"section": "Spells > Fireball", "text": "A bright streak and many other words " * 9 + "fireball"}]))
+    assert [r["section"] for r in ref.search_reference(vault, " Fireball ")] == [
+        "Spells > Fireball", "Necklace of Fireballs", "Wizard"]
+
+
 def test_campaign_shelf_is_private(vault, tmp_path):
     a, b = (vault.save_campaign({"name": n}) for n in "AB")
     add(vault, make_package(tmp_path / "p", {}, CHUNKS), a)

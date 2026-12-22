@@ -26,6 +26,9 @@ STORY = ("The ancient dragon sleeps beneath the mountain while adventurers gathe
     ("dra(cid:3)on hoard", "dra[?]on hoard", 1),                    # a lost letter leaves a mark
     ("Hit Points 1(cid:5)(cid:6)", "Hit Points 1[?]", 2),           # so a wrong number is never shown as right
     ("\ufb01re\u00ad ball\u200b of\u00a0\ufb02ame", "fire ball of flame", 0),
+    ("a 1st-\u00ad\u2010level spell", "a 1st-level spell", 0),        # how the real SRD 5.1 stores it
+    ("a 3rd-\u00ad\u2010-level 20\u2010foot", "a 3rd-level 20-foot", 0),
+    ("the drag\u00ad", "the drag-", 0),
     ("(cid:1)(cid:2)(cid:3)(cid:4) a", None, 0),
     ("Café žluť Ærøskøbing 龍", "Café žluť Ærøskøbing 龍", 0),
 ])
@@ -126,3 +129,37 @@ def test_spaced_headings_and_sideways_tabs(tmp_path):
     c.save()
     text = read_pdf(tmp_path / "s.pdf", use_ocr=False)[0][0].text
     assert text.split("\n")[0] == "DRAGON HOARD" and "TAB" not in text
+
+
+def test_fake_bold_is_read_once(tmp_path):
+    c = canvas.Canvas(str(tmp_path / "b.pdf"), pagesize=letter)
+    c.setFont("Helvetica", 11)
+    for dx in (0, 0.4):
+        c.drawString(72 + dx, 700, "Balloon Goblins attack all travellers")
+    c.save()
+    assert read_pdf(tmp_path / "b.pdf", use_ocr=False)[0][0].text == "Balloon Goblins attack all travellers"
+
+
+def test_font_that_lies_about_its_height(tmp_path):
+    """As in the official SRD 5.2.1, where bold words were shuffled into the lines around them."""
+    c = canvas.Canvas(str(tmp_path / "f.pdf"), pagesize=letter)
+    want = []
+    for i in range(12):
+        y = 700 - i * 12
+        c.setFont("Helvetica-Bold", 10)
+        c.drawString(72, y, f"Effect {i}.")
+        c.setFont("Times-Roman", 10)
+        c.drawString(130, y, "You have the Incapacitated condition")
+        want.append(f"Effect {i}. You have the Incapacitated condition")
+    c.save()
+    import pdfplumber
+    with pdfplumber.open(tmp_path / "f.pdf") as pdf:
+        page = pdf.pages[0]
+        for ch in page.chars:       # what the library reports for such a font
+            if "Times" in ch["fontname"]:
+                for k in ("top", "bottom", "doctop"):
+                    ch[k] += 22
+                ch["y0"] -= 22
+                ch["y1"] -= 22
+        lines, _ = extract._page_lines(page)
+    assert [" ".join(l.text.split()) for l in lines] == want

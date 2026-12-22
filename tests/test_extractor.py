@@ -112,6 +112,16 @@ def test_chunker_size_overlap_and_long_lines():
         make_chunks([], 300, 200)
 
 
+def test_sections_name_their_parent():
+    pages = [{"page": 1, "text": "Monsters\nAboleth\nAboleth\nLarge\nActions\nTentacle\nTraits\nMucus\nAncient Red\nDragon\nHuge",
+              "headings": ["Monsters", "Aboleth", "Actions", "Traits", "Ancient Red", "Dragon"],
+              "heading_sizes": [20, 16, 13, 13, 16, 16]}]
+    assert [c["section"] for c in make_chunks(pages)] == [
+        "Monsters > Aboleth", "Aboleth > Actions", "Aboleth > Traits", "Monsters > Ancient Red Dragon"]
+    pages[0].pop("heading_sizes")       # packages made before sizes were recorded
+    assert make_chunks(pages)[1]["section"] == "Actions"
+
+
 def wait(q, seconds=60):
     end = time.time() + seconds
     while q.busy or any(j.process for j in q.jobs.values()):

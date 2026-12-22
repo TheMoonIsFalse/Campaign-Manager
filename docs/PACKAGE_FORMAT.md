@@ -25,7 +25,7 @@ such as `title`, `author` and `publisher` are understood. The original manifest 
 ## JSONL records
 
 - Chunk: `text` (or `content`), and optionally `chunk_id`, `page_start`, `page_end`, `section`, `tags`, `quality`.
-- Page: `page`, `text`, and optionally `method`, `quality`, `headings`, `removed`,
+- Page: `page`, `text`, and optionally `method`, `quality`, `headings`, `heading_sizes`, `removed`,
   `skipped_characters`, `skipped_lines`. `method` is `text`, `basic`, `ocr` or `none`.
 
 `quality` is `good`, `partial` (some text skipped), `ocr`, `low`, or `empty`. `[?]` marks unreadable characters.

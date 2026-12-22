@@ -190,4 +190,7 @@ def search_reference(v: Vault, text: str, cid: int | None = None, status: str = 
         sql, args = sql + " AND s.source_status=?", [*args, status]
     if sid:
         sql, args = sql + " AND s.id=?", [*args, sid]
-    return v.all(sql + " ORDER BY reference_fts.rank LIMIT ?", *args, limit)
+    # An entry named exactly what was typed comes first, then matches in headings, then in text.
+    name = " ".join(text.split()).lower()
+    return v.all(sql + " ORDER BY (lower(c.section) = ? OR substr(lower(c.section), -length(?) - 3) = ' > ' || ?) DESC, "
+                 "bm25(reference_fts, 6.0, 1.0), c.id LIMIT ?", *args, name, name, name, limit)
